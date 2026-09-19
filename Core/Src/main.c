@@ -21,6 +21,7 @@
 #include "app_lorawan.h"
 #include "usart.h"
 #include "gpio.h"
+#include "sys_app.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
