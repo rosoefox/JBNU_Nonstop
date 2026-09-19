@@ -21,11 +21,10 @@
 #include "app_lorawan.h"
 #include "usart.h"
 #include "gpio.h"
-#include "sys_app.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "sys_app.h" //프린트 테스트용
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
