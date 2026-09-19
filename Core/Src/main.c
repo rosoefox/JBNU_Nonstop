@@ -44,7 +44,7 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-
+static uint32_t last_sensor_read_tick = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -90,7 +90,7 @@ int main(void)
   MX_LoRaWAN_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
-
+  HAL_GPIO_WritePin(SENSOR_PWR_GPIO_Port, SENSOR_PWR_Pin, GPIO_PIN_SET);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -101,6 +101,23 @@ int main(void)
     MX_LoRaWAN_Process();
 
     /* USER CODE BEGIN 3 */
+    if (HAL_GetTick() - last_sensor_read_tick >= 1000)
+    {
+      last_sensor_read_tick = HAL_GetTick();
+
+      uint8_t sensor_buf[4];
+      HAL_StatusTypeDef status = HAL_UART_Receive(&huart1, sensor_buf, sizeof(sensor_buf), 800);
+
+      if (status == HAL_OK)
+      {
+        APP_PPRINTF("Sensor: %02X %02X %02X %02X\r\n",
+                    sensor_buf[0], sensor_buf[1], sensor_buf[2], sensor_buf[3]);
+      }
+      else
+      {
+        APP_PPRINTF("Sensor read failed: status=%d err=%u\r\n", status, huart1.ErrorCode);
+      }
+    }
   }
   /* USER CODE END 3 */
 }

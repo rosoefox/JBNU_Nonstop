@@ -23,6 +23,7 @@
 #include "stm32_lpm.h"
 #include "stm32_lpm_if.h"
 #include "usart_if.h"
+#include "usart.h"
 
 /* USER CODE BEGIN Includes */
 
@@ -122,7 +123,8 @@ void PWR_ExitStopMode(void)
   /* Resume not retained USARTx and DMA */
   vcom_Resume();
   /* USER CODE BEGIN ExitStopMode_2 */
-
+  /* USART1(센서용)은 STOP2에서 설정이 날아가므로 직접 재초기화 */
+  MX_USART1_UART_Init();
   /* USER CODE END ExitStopMode_2 */
 }
 
