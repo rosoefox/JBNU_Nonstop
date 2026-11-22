@@ -73,6 +73,8 @@ void Error_Handler(void);
 #define PROB2_GPIO_Port GPIOB
 #define PROB1_Pin GPIO_PIN_12
 #define PROB1_GPIO_Port GPIOB
+#define R3_Pin GPIO_PIN_6
+#define R3_GPIO_Port GPIOA
 #define BUT3_Pin GPIO_PIN_6
 #define BUT3_GPIO_Port GPIOC
 #define BUT3_EXTI_IRQn EXTI9_5_IRQn
@@ -85,6 +87,10 @@ void Error_Handler(void);
 #define USARTx_RX_GPIO_Port GPIOA
 #define USARTx_TX_Pin GPIO_PIN_2
 #define USARTx_TX_GPIO_Port GPIOA
+#define R2_Pin GPIO_PIN_7
+#define R2_GPIO_Port GPIOA
+#define R1_Pin GPIO_PIN_4
+#define R1_GPIO_Port GPIOA
 
 /* USER CODE BEGIN Private defines */
 
