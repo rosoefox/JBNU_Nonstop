@@ -41,7 +41,7 @@ extern "C" {
 
 /* ---- 시간 설정 (ms) ---- */
 #define WC_CONTROL_PERIOD_MS       1000U                 /* 측정/제어 주기 */
-#define WC_VALVE_TRAVEL_MS         15000U                /* 밸브 완전 열림/닫힘 소요시간 (밸브 사양 + 여유) */
+#define WC_VALVE_TRAVEL_MS         12000U                /* 밸브 완전 열림/닫힘 소요시간 (사양 10초 + 여유 2초) */
 #define WC_VALVE_DEADTIME_MS       500U                  /* 방향 전환 전 양쪽 OFF 유지 시간 */
 #define WC_PUMP_MAX_RUN_MS         (30U * 60U * 1000U)   /* 펌프 최대 연속 운전 30분 */
 #define WC_PUMP_MIN_OFF_MS         (60U * 1000U)         /* 펌프 최소 정지 1분 */
