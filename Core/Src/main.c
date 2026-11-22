@@ -25,6 +25,8 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "sys_app.h" //프린트 테스트용
+#include "water_level.h"
+#include <math.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -91,6 +93,7 @@ int main(void)
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
   HAL_GPIO_WritePin(SENSOR_PWR_GPIO_Port, SENSOR_PWR_Pin, GPIO_PIN_SET);
+  WaterLevel_Init();
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -105,17 +108,21 @@ int main(void)
     {
       last_sensor_read_tick = HAL_GetTick();
 
-      uint8_t sensor_buf[4];
-      HAL_StatusTypeDef status = HAL_UART_Receive(&huart1, sensor_buf, sizeof(sensor_buf), 800);
+      WaterLevel_Result_t wl;
+      WaterLevel_Status_t wl_st = WaterLevel_Measure(&wl);
 
-      if (status == HAL_OK)
+      if (wl_st == WL_OK)
       {
-        APP_PPRINTF("Sensor: %02X %02X %02X %02X\r\n",
-                    sensor_buf[0], sensor_buf[1], sensor_buf[2], sensor_buf[3]);
+        /* printf가 float를 지원하지 않으므로 0.1cm 단위 정수로 출력 */
+        int32_t level_x10 = (int32_t)lroundf(wl.level_cm * 10.0f);
+        int32_t abs_x10   = (level_x10 < 0) ? -level_x10 : level_x10;
+        APP_PPRINTF("Water: dist=%u mm, level=%s%d.%d cm (frames=%u)\r\n",
+                    wl.distance_mm, (level_x10 < 0) ? "-" : "",
+                    (int)(abs_x10 / 10), (int)(abs_x10 % 10), wl.valid_frames);
       }
       else
       {
-        APP_PPRINTF("Sensor read failed: status=%d err=%u\r\n", status, huart1.ErrorCode);
+        APP_PPRINTF("Water read failed: %d (uart err=%u)\r\n", wl_st, huart1.ErrorCode);
       }
     }
   }
