@@ -46,6 +46,7 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/usart_if.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/water_level.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/water_ctrl.c
 )
 
 # Add include paths

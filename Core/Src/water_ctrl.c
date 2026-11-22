@@ -1,0 +1,297 @@
+/**
+  ******************************************************************************
+  * @file    water_ctrl.c
+  * @brief   수위 기반 급수 펌프 / 배수 밸브 자동 제어
+  *
+  * 타이밍은 RTC 기반 UTIL_TIMER를 사용하므로 STOP2 저전력 중에도 동작함.
+  *   - control_timer : 주기적으로 MCU를 깨워 메인 루프에서 측정/제어 수행
+  *   - valve_timer   : 밸브 데드타임/구동시간 종료를 인터럽트에서 정확히 처리
+  *                     (메인 루프가 측정 중이거나 잠들어 있어도 밸브 신호가 제때 꺼짐)
+  ******************************************************************************
+  */
+#include "water_ctrl.h"
+#include "water_level.h"
+#include "gpio.h"
+#include "sys_app.h"
+#include "stm32_timer.h"
+#include "utilities_conf.h"
+#include <math.h>
+
+_Static_assert((WC_PUMP_ON_BELOW_CM < WC_PUMP_OFF_ABOVE_CM) &&
+               (WC_PUMP_OFF_ABOVE_CM < WC_DRAIN_CLOSE_BELOW_CM) &&
+               (WC_DRAIN_CLOSE_BELOW_CM < WC_DRAIN_OPEN_ABOVE_CM),
+               "수위 기준은 PUMP_ON < PUMP_OFF < DRAIN_CLOSE < DRAIN_OPEN 순서여야 함");
+
+typedef enum
+{
+  VALVE_PHASE_IDLE = 0,
+  VALVE_PHASE_DEADTIME,
+  VALVE_PHASE_TRAVEL
+} ValvePhase_t;
+
+static UTIL_TIMER_Object_t control_timer;
+static UTIL_TIMER_Object_t valve_timer;
+static volatile uint8_t control_due;
+
+static volatile WaterCtrl_Valve_t valve_state  = WC_VALVE_UNKNOWN;
+static volatile WaterCtrl_Valve_t valve_target = WC_VALVE_UNKNOWN;
+static volatile ValvePhase_t      valve_phase  = VALVE_PHASE_IDLE;
+
+static uint8_t  pump_on;
+static uint32_t pump_on_tick;
+static uint32_t pump_off_tick;
+static uint8_t  pump_locked;
+static uint32_t pump_lock_tick;
+static uint8_t  sensor_fail_cnt;
+
+static WaterLevel_Result_t last_wl;
+static uint8_t  last_wl_valid;
+
+/* ------------------------------------------------------------------------- */
+/* 밸브                                                                       */
+/* ------------------------------------------------------------------------- */
+
+static void valve_relays_off(void)
+{
+  Relay_Off(WC_VALVE_OPEN_RELAY);
+  Relay_Off(WC_VALVE_CLOSE_RELAY);
+}
+
+/* 반대쪽을 먼저 끄고 나서 켬 → 두 선이 동시에 ON 되는 순간이 없음 */
+static void valve_relays_drive(WaterCtrl_Valve_t dir)
+{
+  if (dir == WC_VALVE_OPEN)
+  {
+    Relay_Off(WC_VALVE_CLOSE_RELAY);
+    Relay_On(WC_VALVE_OPEN_RELAY);
+  }
+  else
+  {
+    Relay_Off(WC_VALVE_OPEN_RELAY);
+    Relay_On(WC_VALVE_CLOSE_RELAY);
+  }
+}
+
+/* 인터럽트 컨텍스트에서 호출됨 */
+static void OnValveTimer(void *context)
+{
+  (void)context;
+
+  if (valve_phase == VALVE_PHASE_DEADTIME)
+  {
+    valve_relays_drive(valve_target);
+    valve_phase = VALVE_PHASE_TRAVEL;
+    UTIL_TIMER_SetPeriod(&valve_timer, WC_VALVE_TRAVEL_MS);
+    UTIL_TIMER_Start(&valve_timer);
+  }
+  else if (valve_phase == VALVE_PHASE_TRAVEL)
+  {
+    valve_relays_off();
+    valve_state = valve_target;
+    valve_phase = VALVE_PHASE_IDLE;
+  }
+}
+
+static void valve_command(WaterCtrl_Valve_t target)
+{
+  UTILS_ENTER_CRITICAL_SECTION();
+
+  uint8_t already = (valve_phase == VALVE_PHASE_IDLE) ? (valve_state == target)
+                                                      : (valve_target == target);
+  if (!already)
+  {
+    UTIL_TIMER_Stop(&valve_timer);
+    valve_relays_off();
+    valve_state  = WC_VALVE_MOVING;
+    valve_target = target;
+    valve_phase  = VALVE_PHASE_DEADTIME;
+    UTIL_TIMER_SetPeriod(&valve_timer, WC_VALVE_DEADTIME_MS);
+    UTIL_TIMER_Start(&valve_timer);
+  }
+
+  UTILS_EXIT_CRITICAL_SECTION();
+}
+
+/* ------------------------------------------------------------------------- */
+/* 펌프                                                                       */
+/* ------------------------------------------------------------------------- */
+
+static void pump_set(uint8_t on, uint32_t now)
+{
+  if (on == pump_on)
+  {
+    return;
+  }
+  Relay_Set(WC_PUMP_RELAY, on);
+  pump_on = on;
+  if (on)
+  {
+    pump_on_tick = now;
+  }
+  else
+  {
+    pump_off_tick = now;
+  }
+}
+
+/* ------------------------------------------------------------------------- */
+/* 로그                                                                       */
+/* ------------------------------------------------------------------------- */
+
+static const char *valve_str(WaterCtrl_Valve_t v)
+{
+  switch (v)
+  {
+    case WC_VALVE_CLOSED: return "CLOSED";
+    case WC_VALVE_OPEN:   return "OPEN";
+    case WC_VALVE_MOVING: return (valve_target == WC_VALVE_OPEN) ? "OPENING" : "CLOSING";
+    default:              return "UNKNOWN";
+  }
+}
+
+static void log_status(const WaterLevel_Result_t *wl)
+{
+  /* printf가 float를 지원하지 않으므로 0.1cm 단위 정수로 출력 */
+  int32_t x10 = (int32_t)lroundf(wl->level_cm * 10.0f);
+  int32_t a10 = (x10 < 0) ? -x10 : x10;
+  APP_PPRINTF("Water: dist=%u mm, level=%s%d.%d cm | pump=%s%s valve=%s\r\n",
+              wl->distance_mm, (x10 < 0) ? "-" : "", (int)(a10 / 10), (int)(a10 % 10),
+              pump_on ? "ON" : "OFF", pump_locked ? "(LOCKED)" : "",
+              valve_str(valve_state));
+}
+
+/* ------------------------------------------------------------------------- */
+/* 공개 함수                                                                  */
+/* ------------------------------------------------------------------------- */
+
+static void OnControlTimer(void *context)
+{
+  (void)context;
+  control_due = 1;
+}
+
+void WaterCtrl_Init(void)
+{
+  uint32_t now = HAL_GetTick();
+
+  WaterLevel_Init();
+  Relay_AllOff();
+
+  pump_on         = 0;
+  pump_off_tick   = now - WC_PUMP_MIN_OFF_MS;   /* 부팅 직후 바로 기동 가능 */
+  pump_locked     = 0;
+  sensor_fail_cnt = 0;
+
+  UTIL_TIMER_Create(&valve_timer, WC_VALVE_DEADTIME_MS, UTIL_TIMER_ONESHOT, OnValveTimer, NULL);
+  UTIL_TIMER_Create(&control_timer, WC_CONTROL_PERIOD_MS, UTIL_TIMER_PERIODIC, OnControlTimer, NULL);
+  UTIL_TIMER_Start(&control_timer);
+
+  /* 부팅 시 밸브 위치를 알 수 없으므로 닫기부터 수행 */
+  valve_command(WC_VALVE_CLOSED);
+  control_due = 1;
+}
+
+void WaterCtrl_Process(void)
+{
+  if (!control_due)
+  {
+    return;
+  }
+  control_due = 0;
+
+  WaterLevel_Result_t wl;
+  WaterLevel_Status_t st = WaterLevel_Measure(&wl);
+  uint32_t now = HAL_GetTick();
+
+  /* ---- 센서 이상 ---- */
+  if (st != WL_OK)
+  {
+    if (sensor_fail_cnt < 255U)
+    {
+      sensor_fail_cnt++;
+    }
+    if (sensor_fail_cnt >= WC_SENSOR_FAIL_LIMIT)
+    {
+      pump_set(0, now);
+      valve_command(WC_VALVE_CLOSED);
+      APP_PPRINTF("Water: SENSOR FAULT (%d) x%u -> pump OFF, valve %s\r\n",
+                  st, sensor_fail_cnt, valve_str(valve_state));
+    }
+    else
+    {
+      APP_PPRINTF("Water read failed: %d (%u/%u)\r\n", st, sensor_fail_cnt, WC_SENSOR_FAIL_LIMIT);
+    }
+    return;
+  }
+  sensor_fail_cnt = 0;
+  last_wl = wl;
+  last_wl_valid = 1;
+
+  float level = wl.level_cm;
+
+  /* ---- 펌프 잠금 해제 ---- */
+  if (pump_locked && ((now - pump_lock_tick) >= WC_PUMP_LOCKOUT_MS))
+  {
+    pump_locked = 0;
+    APP_PPRINTF("Water: pump lockout released\r\n");
+  }
+
+  /* ---- 배수 밸브 ---- */
+  if (level >= WC_DRAIN_OPEN_ABOVE_CM)
+  {
+    pump_set(0, now);
+    valve_command(WC_VALVE_OPEN);
+  }
+  else if (level <= WC_DRAIN_CLOSE_BELOW_CM)
+  {
+    valve_command(WC_VALVE_CLOSED);
+  }
+
+  /* ---- 급수 펌프 ---- */
+  if (pump_on)
+  {
+    if (level >= WC_PUMP_OFF_ABOVE_CM)
+    {
+      pump_set(0, now);
+    }
+    else if (valve_state != WC_VALVE_CLOSED)
+    {
+      pump_set(0, now);
+    }
+    else if ((now - pump_on_tick) >= WC_PUMP_MAX_RUN_MS)
+    {
+      pump_set(0, now);
+      pump_locked = 1;
+      pump_lock_tick = now;
+      APP_PPRINTF("Water: pump max run time exceeded -> LOCKED\r\n");
+    }
+  }
+  else
+  {
+    if ((level <= WC_PUMP_ON_BELOW_CM) &&
+        !pump_locked &&
+        (valve_state == WC_VALVE_CLOSED) &&
+        ((now - pump_off_tick) >= WC_PUMP_MIN_OFF_MS))
+    {
+      pump_set(1, now);
+    }
+  }
+
+  log_status(&wl);
+}
+
+void WaterCtrl_GetStatus(WaterCtrl_Status_t *status)
+{
+  if (status == NULL)
+  {
+    return;
+  }
+  status->level_valid   = last_wl_valid;
+  status->distance_mm   = last_wl.distance_mm;
+  status->level_cm      = last_wl.level_cm;
+  status->pump_on       = pump_on;
+  status->pump_locked   = pump_locked;
+  status->sensor_fault  = (sensor_fail_cnt >= WC_SENSOR_FAIL_LIMIT) ? 1U : 0U;
+  status->valve         = valve_state;
+  status->valve_opening = (valve_target == WC_VALVE_OPEN) ? 1U : 0U;
+}

@@ -25,8 +25,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "sys_app.h" //프린트 테스트용
-#include "water_level.h"
-#include <math.h>
+#include "water_ctrl.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -46,7 +45,7 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-static uint32_t last_sensor_read_tick = 0;
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -93,7 +92,7 @@ int main(void)
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
   HAL_GPIO_WritePin(SENSOR_PWR_GPIO_Port, SENSOR_PWR_Pin, GPIO_PIN_SET);
-  WaterLevel_Init();
+  WaterCtrl_Init();
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -104,27 +103,7 @@ int main(void)
     MX_LoRaWAN_Process();
 
     /* USER CODE BEGIN 3 */
-    if (HAL_GetTick() - last_sensor_read_tick >= 1000)
-    {
-      last_sensor_read_tick = HAL_GetTick();
-
-      WaterLevel_Result_t wl;
-      WaterLevel_Status_t wl_st = WaterLevel_Measure(&wl);
-
-      if (wl_st == WL_OK)
-      {
-        /* printf가 float를 지원하지 않으므로 0.1cm 단위 정수로 출력 */
-        int32_t level_x10 = (int32_t)lroundf(wl.level_cm * 10.0f);
-        int32_t abs_x10   = (level_x10 < 0) ? -level_x10 : level_x10;
-        APP_PPRINTF("Water: dist=%u mm, level=%s%d.%d cm (frames=%u)\r\n",
-                    wl.distance_mm, (level_x10 < 0) ? "-" : "",
-                    (int)(abs_x10 / 10), (int)(abs_x10 % 10), wl.valid_frames);
-      }
-      else
-      {
-        APP_PPRINTF("Water read failed: %d (uart err=%u)\r\n", wl_st, huart1.ErrorCode);
-      }
-    }
+    WaterCtrl_Process();
   }
   /* USER CODE END 3 */
 }
