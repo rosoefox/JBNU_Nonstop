@@ -109,5 +109,57 @@ void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 2 */
+/* 릴레이 모듈은 Active-Low: 핀 Low = ON, 핀 High = OFF */
+#define RELAY_ON_STATE   GPIO_PIN_RESET
+#define RELAY_OFF_STATE  GPIO_PIN_SET
+
+static GPIO_TypeDef *const relay_port[RELAY_COUNT] = { R1_GPIO_Port, R2_GPIO_Port, R3_GPIO_Port };
+static const uint16_t      relay_pin[RELAY_COUNT]  = { R1_Pin,       R2_Pin,       R3_Pin       };
+
+void Relay_Set(Relay_t relay, uint8_t on)
+{
+  if (relay >= RELAY_COUNT)
+  {
+    return;
+  }
+  HAL_GPIO_WritePin(relay_port[relay], relay_pin[relay], on ? RELAY_ON_STATE : RELAY_OFF_STATE);
+}
+
+void Relay_On(Relay_t relay)
+{
+  Relay_Set(relay, 1);
+}
+
+void Relay_Off(Relay_t relay)
+{
+  Relay_Set(relay, 0);
+}
+
+void Relay_Toggle(Relay_t relay)
+{
+  if (relay >= RELAY_COUNT)
+  {
+    return;
+  }
+  HAL_GPIO_TogglePin(relay_port[relay], relay_pin[relay]);
+}
+
+uint8_t Relay_IsOn(Relay_t relay)
+{
+  if (relay >= RELAY_COUNT)
+  {
+    return 0;
+  }
+  /* 출력 핀이므로 ODR(출력 레지스터) 기준으로 상태 판정 */
+  return ((relay_port[relay]->ODR & relay_pin[relay]) == 0U) ? 1U : 0U;
+}
+
+void Relay_AllOff(void)
+{
+  for (uint32_t i = 0; i < RELAY_COUNT; i++)
+  {
+    Relay_Off((Relay_t)i);
+  }
+}
 
 /* USER CODE END 2 */
