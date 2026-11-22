@@ -41,7 +41,8 @@
 #include "stm32_lpm.h"
 
 /* USER CODE BEGIN Includes */
-
+#include "water_ctrl.h"
+#include <math.h>
 /* USER CODE END Includes */
 
 /* External variables ---------------------------------------------------------*/
@@ -811,83 +812,55 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 static void SendTxData(uint8_t port)
 {
   /* USER CODE BEGIN SendTxData_1 */
-  uint8_t batteryLevel = GetBatteryLevel();
-  sensor_t sensor_data;
+  /*
+   * 수위 모니터링 페이로드 (7 bytes, big-endian)
+   *   [0..1] uint16  거리 (mm)            0xFFFF = 측정값 없음
+   *   [2..3] int16   수위 (0.1 cm 단위)   0x7FFF = 측정값 없음
+   *   [4]    uint8   펌프   0=OFF, 1=ON
+   *   [5]    uint8   밸브   0=UNKNOWN, 1=CLOSED, 2=OPEN, 3=OPENING, 4=CLOSING
+   *   [6]    uint8   플래그 bit0=센서 고장, bit1=펌프 잠금
+   */
+  WaterCtrl_Status_t ws;
   uint8_t bufferSize = 0;
-  smtc_modem_region_t region = LORAMAC_REGION_EU868;
+  uint16_t dist_mm  = 0xFFFFU;
+  int16_t  level_x10 = 0x7FFF;
+  uint8_t  valve_code;
 
-#ifdef CAYENNE_LPP
-  uint8_t channel = 0;
-#else
-  uint16_t pressure = 0;
-  int16_t temperature = 0;
-  uint16_t humidity = 0;
-  uint32_t i = 0;
-  int32_t latitude = 0;
-  int32_t longitude = 0;
-  uint16_t altitudeGps = 0;
-#endif /* CAYENNE_LPP */
+  WaterCtrl_GetStatus(&ws);
 
-  EnvSensors_Read(&sensor_data);
-
-  APP_LOG(TS_ON, VLEVEL_M, "VDDA: %d\r\n", batteryLevel);
-  APP_LOG(TS_ON, VLEVEL_M, "temp: %d\r\n", (int16_t)(sensor_data.temperature));
-
-  smtc_modem_get_region(STACK_ID, &region);
-
-#ifdef CAYENNE_LPP
-  CayenneLppReset();
-  CayenneLppAddBarometricPressure(channel++, sensor_data.pressure);
-  CayenneLppAddTemperature(channel++, sensor_data.temperature);
-  CayenneLppAddRelativeHumidity(channel++, (uint16_t)(sensor_data.humidity));
-
-  if ((region == LORAMAC_REGION_US915) || (region == LORAMAC_REGION_AU915)
-      || (region == LORAMAC_REGION_AS923_GRP1))
+  if (ws.level_valid)
   {
-    CayenneLppAddDigitalInput(channel++, GetBatteryLevel());
-    CayenneLppAddDigitalOutput(channel++, AppLedStateOn);
+    dist_mm = ws.distance_mm;
+    long lx10 = lroundf(ws.level_cm * 10.0f);
+    if (lx10 > 32766)
+    {
+      lx10 = 32766;
+    }
+    if (lx10 < -32768)
+    {
+      lx10 = -32768;
+    }
+    level_x10 = (int16_t)lx10;
   }
 
-  CayenneLppCopy(AppDataBuffer);
-  bufferSize = CayenneLppGetSize();
-#else  /* not CAYENNE_LPP */
-  humidity    = (uint16_t)(sensor_data.humidity * 10);            /* in %*10     */
-  temperature = (int16_t)(sensor_data.temperature);
-  pressure = (uint16_t)(sensor_data.pressure * 100 / 10); /* in hPa / 10 */
-
-  AppDataBuffer[i++] = HAL_GPIO_ReadPin(LED3_GPIO_Port, LED3_Pin);
-  AppDataBuffer[i++] = (uint8_t)((pressure >> 8) & 0xFF);
-  AppDataBuffer[i++] = (uint8_t)(pressure & 0xFF);
-  AppDataBuffer[i++] = (uint8_t)(temperature & 0xFF);
-  AppDataBuffer[i++] = (uint8_t)((humidity >> 8) & 0xFF);
-  AppDataBuffer[i++] = (uint8_t)(humidity & 0xFF);
-
-  if ((region == LORAMAC_REGION_US915) || (region == LORAMAC_REGION_AU915)
-      || (region == LORAMAC_REGION_AS923_GRP1))
+  switch (ws.valve)
   {
-    AppDataBuffer[i++] = 0;
-    AppDataBuffer[i++] = 0;
-    AppDataBuffer[i++] = 0;
-    AppDataBuffer[i++] = 0;
-  }
-  else
-  {
-    latitude = sensor_data.latitude;
-    longitude = sensor_data.longitude;
-
-    AppDataBuffer[i++] = GetBatteryLevel();        /* 1 (very low) to 254 (fully charged) */
-    AppDataBuffer[i++] = (uint8_t)((latitude >> 16) & 0xFF);
-    AppDataBuffer[i++] = (uint8_t)((latitude >> 8) & 0xFF);
-    AppDataBuffer[i++] = (uint8_t)(latitude & 0xFF);
-    AppDataBuffer[i++] = (uint8_t)((longitude >> 16) & 0xFF);
-    AppDataBuffer[i++] = (uint8_t)((longitude >> 8) & 0xFF);
-    AppDataBuffer[i++] = (uint8_t)(longitude & 0xFF);
-    AppDataBuffer[i++] = (uint8_t)((altitudeGps >> 8) & 0xFF);
-    AppDataBuffer[i++] = (uint8_t)(altitudeGps & 0xFF);
+    case WC_VALVE_CLOSED: valve_code = 1U; break;
+    case WC_VALVE_OPEN:   valve_code = 2U; break;
+    case WC_VALVE_MOVING: valve_code = ws.valve_opening ? 3U : 4U; break;
+    default:              valve_code = 0U; break;
   }
 
-  bufferSize = i;
-#endif /* CAYENNE_LPP */
+  AppDataBuffer[bufferSize++] = (uint8_t)(dist_mm >> 8);
+  AppDataBuffer[bufferSize++] = (uint8_t)(dist_mm & 0xFF);
+  AppDataBuffer[bufferSize++] = (uint8_t)(((uint16_t)level_x10) >> 8);
+  AppDataBuffer[bufferSize++] = (uint8_t)(((uint16_t)level_x10) & 0xFF);
+  AppDataBuffer[bufferSize++] = ws.pump_on ? 1U : 0U;
+  AppDataBuffer[bufferSize++] = valve_code;
+  AppDataBuffer[bufferSize++] = (uint8_t)((ws.sensor_fault ? 0x01U : 0U) | (ws.pump_locked ? 0x02U : 0U));
+
+  APP_LOG(TS_ON, VLEVEL_M, "Uplink: dist=%u level_x10=%d pump=%u valve=%u flags=0x%02X\r\n",
+          dist_mm, level_x10, AppDataBuffer[4], valve_code, AppDataBuffer[6]);
 
   if (JoinLedTimer.IsRunning)
   {
