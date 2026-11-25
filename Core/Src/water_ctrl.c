@@ -18,9 +18,9 @@
 #include <math.h>
 
 _Static_assert((WC_PUMP_ON_BELOW_CM < WC_PUMP_OFF_ABOVE_CM) &&
-               (WC_PUMP_OFF_ABOVE_CM < WC_DRAIN_CLOSE_BELOW_CM) &&
-               (WC_DRAIN_CLOSE_BELOW_CM < WC_DRAIN_OPEN_ABOVE_CM),
-               "수위 기준은 PUMP_ON < PUMP_OFF < DRAIN_CLOSE < DRAIN_OPEN 순서여야 함");
+               (WC_DRAIN_CLOSE_BELOW_CM < WC_DRAIN_OPEN_ABOVE_CM) &&
+               (WC_PUMP_OFF_ABOVE_CM <= WC_DRAIN_OPEN_ABOVE_CM),
+               "수위 기준 조건: PUMP_ON < PUMP_OFF, DRAIN_CLOSE < DRAIN_OPEN, PUMP_OFF <= DRAIN_OPEN");
 
 typedef enum
 {

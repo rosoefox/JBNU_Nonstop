@@ -8,12 +8,16 @@
   *   R2 : 배수 모터밸브 "닫기" 선   (R1, R2는 절대 동시에 ON 되지 않음)
   *   R3 : 급수 펌프 ON/OFF
   *
-  * 수위 기준 (아래에서 위 순서여야 함)
-  *
-  *   DRAIN_OPEN_ABOVE   ── 이 이상이면 배수 밸브 열기 (펌프는 강제 OFF)
+  * 수위 기준
+  *   PUMP_ON_BELOW      ── 이 이하면 급수 펌프 ON (밸브가 닫힌 뒤)
+  *   PUMP_OFF_ABOVE     ── 이 이상이면 급수 펌프 OFF
   *   DRAIN_CLOSE_BELOW  ── 이 이하로 내려오면 배수 밸브 닫기
-  *   PUMP_OFF_ABOVE     ── 이 이상이면 급수 펌프 OFF (목표 수위)
-  *   PUMP_ON_BELOW      ── 이 이하면 급수 펌프 ON
+  *   DRAIN_OPEN_ABOVE   ── 이 이상이면 배수 밸브 열기 (펌프는 강제 OFF)
+  *   조건: PUMP_ON < PUMP_OFF,  DRAIN_CLOSE < DRAIN_OPEN,  PUMP_OFF <= DRAIN_OPEN
+  *
+  *   현재 설정은 "채우고 빼기 반복" 운전:
+  *     -15cm 이하 → 밸브 닫고 펌프 ON → 5cm 도달 → 펌프 OFF, 밸브 열기
+  *     → -15cm까지 배수 → 다시 밸브 닫고 펌프 ON ...
   *
   * 안전 규칙
   *   - 부팅 시 모든 릴레이 OFF 후 밸브 닫기부터 수행
@@ -34,14 +38,14 @@ extern "C" {
 #include <stdint.h>
 
 /* ---- 수위 기준 (cm) : 현장에 맞게 수정 ---- */
-#define WC_PUMP_ON_BELOW_CM        50.0f
-#define WC_PUMP_OFF_ABOVE_CM       80.0f
-#define WC_DRAIN_CLOSE_BELOW_CM    100.0f
-#define WC_DRAIN_OPEN_ABOVE_CM     120.0f
+#define WC_PUMP_ON_BELOW_CM        (-15.0f)
+#define WC_PUMP_OFF_ABOVE_CM       5.0f
+#define WC_DRAIN_CLOSE_BELOW_CM    (-15.0f)
+#define WC_DRAIN_OPEN_ABOVE_CM     5.0f
 
 /* ---- 시간 설정 (ms) ---- */
 #define WC_CONTROL_PERIOD_MS       1000U                 /* 측정/제어 주기 */
-#define WC_VALVE_TRAVEL_MS         12000U                /* 밸브 완전 열림/닫힘 소요시간 (사양 10초 + 여유 2초) */
+#define WC_VALVE_TRAVEL_MS         15000U                /* 밸브 완전 열림/닫힘 소요시간 (사양 10초 + 여유 5초) */
 #define WC_VALVE_DEADTIME_MS       500U                  /* 방향 전환 전 양쪽 OFF 유지 시간 */
 #define WC_PUMP_MAX_RUN_MS         (30U * 60U * 1000U)   /* 펌프 최대 연속 운전 30분 */
 #define WC_PUMP_MIN_OFF_MS         (60U * 1000U)         /* 펌프 최소 정지 1분 */
