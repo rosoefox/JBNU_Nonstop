@@ -31,7 +31,7 @@ extern "C" {
 #include <stdint.h>
 
 /* 설치 전 기본값 (현장 보정 전까지 사용) */
-#define WL_DEFAULT_INSTALL_HEIGHT_CM   17.1f    /* 보정: dist 321mm 일 때 실제 수위 -15cm */
+#define WL_DEFAULT_INSTALL_HEIGHT_CM   31.4f    /* 보정: dist 514mm 일 때 실제 수위 -20cm */
 #define WL_DEFAULT_SCALE               1.0f
 
 /* 센서 유효 측정 범위 (mm) - 사각지대/최대거리 밖의 값은 버림 */
