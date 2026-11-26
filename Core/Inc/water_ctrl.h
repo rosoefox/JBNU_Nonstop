@@ -9,15 +9,15 @@
   *   R3 : 급수 펌프 ON/OFF
   *
   * 수위 기준
-  *   PUMP_ON_BELOW      ── 이 이하면 급수 펌프 ON (밸브가 닫힌 뒤)
-  *   PUMP_OFF_ABOVE     ── 이 이상이면 급수 펌프 OFF
+  *   PUMP_OFF_ABOVE     ── 이 미만이고 밸브가 닫혀 있으면 급수, 이 이상이면 급수 종료
   *   DRAIN_CLOSE_BELOW  ── 이 이하로 내려오면 배수 밸브 닫기
   *   DRAIN_OPEN_ABOVE   ── 이 이상이면 배수 밸브 열기 (펌프는 강제 OFF)
-  *   조건: PUMP_ON < PUMP_OFF,  DRAIN_CLOSE < DRAIN_OPEN,  PUMP_OFF <= DRAIN_OPEN
+  *   조건: DRAIN_CLOSE < PUMP_OFF <= DRAIN_OPEN
   *
   *   현재 설정은 "채우고 빼기 반복" 운전:
-  *     -15cm 이하 → 밸브 닫고 펌프 ON → 5cm 도달 → 펌프 OFF, 밸브 열기
-  *     → -15cm까지 배수 → 다시 밸브 닫고 펌프 ON ...
+  *     5cm 미만 + 밸브 닫힘 → 펌프 ON (5cm 오를 때마다 5분 정지) → 5cm 도달 → 펌프 OFF, 밸브 열기
+  *     → -15cm까지 배수 → 밸브 닫고 다시 급수 ...
+  *   전원 재투입 시: 밸브 닫기 후 현재 수위에서 바로 급수 재개
   *
   * 안전 규칙
   *   - 부팅 시 모든 릴레이 OFF 후 밸브 닫기부터 수행
@@ -38,7 +38,6 @@ extern "C" {
 #include <stdint.h>
 
 /* ---- 수위 기준 (cm) : 현장에 맞게 수정 ---- */
-#define WC_PUMP_ON_BELOW_CM        (-15.0f)
 #define WC_PUMP_OFF_ABOVE_CM       5.0f
 #define WC_DRAIN_CLOSE_BELOW_CM    (-15.0f)
 #define WC_DRAIN_OPEN_ABOVE_CM     5.0f

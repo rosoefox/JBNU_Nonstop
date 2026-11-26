@@ -17,10 +17,9 @@
 #include "utilities_conf.h"
 #include <math.h>
 
-_Static_assert((WC_PUMP_ON_BELOW_CM < WC_PUMP_OFF_ABOVE_CM) &&
-               (WC_DRAIN_CLOSE_BELOW_CM < WC_DRAIN_OPEN_ABOVE_CM) &&
+_Static_assert((WC_DRAIN_CLOSE_BELOW_CM < WC_PUMP_OFF_ABOVE_CM) &&
                (WC_PUMP_OFF_ABOVE_CM <= WC_DRAIN_OPEN_ABOVE_CM),
-               "수위 기준 조건: PUMP_ON < PUMP_OFF, DRAIN_CLOSE < DRAIN_OPEN, PUMP_OFF <= DRAIN_OPEN");
+               "수위 기준 조건: DRAIN_CLOSE < PUMP_OFF <= DRAIN_OPEN");
 
 typedef enum
 {
@@ -260,10 +259,11 @@ void WaterCtrl_Process(void)
   }
 
   /* ---- 급수 펌프 (단계 급수) ----
-   * -15cm 이하에서 급수 시작 → 5cm 오를 때마다 5분 정지 → 5cm 도달 시 종료 */
+   * 5cm 미만 + 밸브 닫힘이면 급수 시작 → 5cm 오를 때마다 5분 정지 → 5cm 도달 시 종료
+   * (배수 중에는 밸브가 열려 있어 시작하지 않음, -15cm에서 밸브가 닫히면 시작) */
   if (!fill_active)
   {
-    if ((level <= WC_PUMP_ON_BELOW_CM) &&
+    if ((level < WC_PUMP_OFF_ABOVE_CM) &&
         !pump_locked &&
         (valve_state == WC_VALVE_CLOSED) &&
         ((now - pump_off_tick) >= WC_PUMP_MIN_OFF_MS))
