@@ -43,11 +43,9 @@ static uint8_t  pump_locked;
 static uint32_t pump_lock_tick;
 static uint8_t  sensor_fail_cnt;
 
-/* 단계 급수 상태 */
-static uint8_t  fill_active;      /* 급수 사이클 진행 중 (-15cm에서 시작 ~ 5cm 도달까지) */
-static uint8_t  fill_paused;      /* 단계 대기 중 */
-static uint32_t fill_pause_tick;
-static float    fill_step_base;   /* 현재 단계 시작 수위 */
+/* 급수 상태 */
+static uint8_t  fill_active;      /* 급수 사이클 진행 중 (시작 ~ 5cm 도달까지) */
+static uint8_t  fill_paused;      /* 안전 정지로 대기 중 (조건 해소 시 자동 재개) */
 static uint8_t  drain_pending;    /* 급수 완료 → 배수 밸브 열기 대기 중 (-15cm까지 배수 끝날 때까지 급수 금지) */
 
 static WaterLevel_Result_t last_wl;
@@ -220,10 +218,9 @@ void WaterCtrl_Process(void)
     if (sensor_fail_cnt >= WC_SENSOR_FAIL_LIMIT)
     {
       pump_set(0, now);
-      if (fill_active && !fill_paused)
+      if (fill_active)
       {
         fill_paused = 1;
-        fill_pause_tick = now;
       }
       valve_command(WC_VALVE_CLOSED);
       APP_PPRINTF("Water: SENSOR FAULT (%d) x%u -> pump OFF, valve %s\r\n",
@@ -275,8 +272,8 @@ void WaterCtrl_Process(void)
     valve_command(WC_VALVE_OPEN);
   }
 
-  /* ---- 급수 펌프 (단계 급수) ----
-   * 5cm 미만 + 밸브 닫힘이면 급수 시작 → 5cm 오를 때마다 5분 정지 → 5cm 도달 시 종료
+  /* ---- 급수 펌프 ----
+   * 5cm 미만 + 밸브 닫힘이면 급수 시작 → 5cm 도달 시 종료 (중간 정지 없음)
    * (배수 중에는 밸브가 열려 있어 시작하지 않음, -15cm에서 밸브가 닫히면 시작) */
   if (!fill_active)
   {
@@ -288,7 +285,6 @@ void WaterCtrl_Process(void)
     {
       fill_active    = 1;
       fill_paused    = 0;
-      fill_step_base = level;
       pump_set(1, now);
       APP_PPRINTF("Water: fill start\r\n");
     }
@@ -303,12 +299,12 @@ void WaterCtrl_Process(void)
   }
   else if (fill_paused)
   {
-    if (((now - fill_pause_tick) >= WC_FILL_PAUSE_MS) &&
-        !pump_locked &&
-        (valve_state == WC_VALVE_CLOSED))
+    /* 안전 정지 조건이 풀리면 바로 재개 (잠금은 1시간 뒤 해제됨) */
+    if (!pump_locked &&
+        (valve_state == WC_VALVE_CLOSED) &&
+        ((now - pump_off_tick) >= WC_PUMP_MIN_OFF_MS))
     {
       fill_paused    = 0;
-      fill_step_base = level;
       pump_set(1, now);
       APP_PPRINTF("Water: fill resume\r\n");
     }
@@ -320,11 +316,6 @@ void WaterCtrl_Process(void)
     if (valve_state != WC_VALVE_CLOSED)
     {
       pause = 1;
-    }
-    else if (level >= (fill_step_base + WC_FILL_STEP_CM))
-    {
-      pause = 1;
-      APP_PPRINTF("Water: fill step reached -> pause\r\n");
     }
     else if ((now - pump_on_tick) >= WC_PUMP_MAX_RUN_MS)
     {
@@ -338,7 +329,6 @@ void WaterCtrl_Process(void)
     {
       pump_set(0, now);
       fill_paused = 1;
-      fill_pause_tick = now;
     }
   }
 

@@ -818,7 +818,7 @@ static void SendTxData(uint8_t port)
    *   [2..3] int16   수위 (0.1 cm 단위)   0x7FFF = 측정값 없음
    *   [4]    uint8   펌프   0=OFF, 1=ON
    *   [5]    uint8   밸브   0=UNKNOWN, 1=CLOSED, 2=OPEN, 3=OPENING, 4=CLOSING
-   *   [6]    uint8   플래그 bit0=센서 고장, bit1=펌프 잠금, bit2=단계 급수 대기
+   *   [6]    uint8   플래그 bit0=센서 고장, bit1=펌프 잠금, bit2=급수 중 안전 정지 대기
    */
   WaterCtrl_Status_t ws;
   uint8_t bufferSize = 0;

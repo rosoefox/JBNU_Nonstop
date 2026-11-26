@@ -15,7 +15,7 @@
   *   조건: DRAIN_CLOSE < PUMP_OFF <= DRAIN_OPEN
   *
   *   현재 설정은 "채우고 빼기 반복" 운전:
-  *     5cm 미만 + 밸브 닫힘 → 펌프 ON (5cm 오를 때마다 5분 정지) → 5cm 도달 → 펌프 즉시 OFF
+  *     5cm 미만 + 밸브 닫힘 → 펌프 ON (5cm까지 연속 급수) → 5cm 도달 → 펌프 즉시 OFF
   *     → 1분 대기 → 밸브 열기
   *     → -15cm까지 배수 → 밸브 닫고 다시 급수 ...
   *   전원 재투입 시: 밸브 닫기 후 현재 수위에서 바로 급수 재개
@@ -42,12 +42,6 @@ extern "C" {
 #define WC_PUMP_OFF_ABOVE_CM       5.0f
 #define WC_DRAIN_CLOSE_BELOW_CM    (-15.0f)
 #define WC_DRAIN_OPEN_ABOVE_CM     5.0f
-
-/* ---- 단계 급수 ----
- * 급수 시작 후 수위가 STEP_CM 오를 때마다 펌프를 PAUSE_MS 동안 멈췄다가 다시 돌림
- * PUMP_OFF_ABOVE_CM에 도달하면 급수 종료 */
-#define WC_FILL_STEP_CM            5.0f
-#define WC_FILL_PAUSE_MS           (5U * 60U * 1000U)    /* 단계마다 5분 정지 */
 
 /* ---- 시간 설정 (ms) ---- */
 #define WC_CONTROL_PERIOD_MS       1000U                 /* 측정/제어 주기 */
@@ -80,7 +74,7 @@ typedef struct
   float    level_cm;        /* 마지막 정상 측정 수위 */
   uint8_t  pump_on;
   uint8_t  pump_locked;
-  uint8_t  pump_paused;     /* 단계 급수 중 5분 대기 상태 */
+  uint8_t  pump_paused;     /* 급수 중 안전 정지로 대기 중 (잠금/센서 고장/밸브 미닫힘) */
   uint8_t  sensor_fault;    /* 연속 실패 한도 초과 상태 */
   WaterCtrl_Valve_t valve;  /* 밸브 상태 */
   uint8_t  valve_opening;   /* valve == MOVING일 때: 1=열리는 중, 0=닫히는 중 */
