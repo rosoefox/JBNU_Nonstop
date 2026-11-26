@@ -15,11 +15,19 @@
 #include "sys_app.h"
 #include "stm32_timer.h"
 #include "utilities_conf.h"
+#include "stm32_adv_trace.h"
 #include <math.h>
 
 _Static_assert((WC_DRAIN_CLOSE_BELOW_CM < WC_PUMP_OFF_ABOVE_CM) &&
                (WC_PUMP_OFF_ABOVE_CM <= WC_DRAIN_OPEN_ABOVE_CM),
                "수위 기준 조건: DRAIN_CLOSE < PUMP_OFF <= DRAIN_OPEN");
+
+/* 이벤트 메시지: CSV 모드에서는 CSV를 깨지 않도록 출력하지 않음 (상태는 CSV 열에 기록됨) */
+#if (WC_LOG_CSV == 1)
+#define WC_EVT(...)   do { } while (0)
+#else
+#define WC_EVT(...)   APP_PPRINTF(__VA_ARGS__)
+#endif
 
 typedef enum
 {
@@ -153,8 +161,30 @@ static const char *valve_str(WaterCtrl_Valve_t v)
   }
 }
 
+/* wl == NULL 이면 측정 실패 (거리/수위 칸은 비움) */
 static void log_status(const WaterLevel_Result_t *wl)
 {
+#if (WC_LOG_CSV == 1)
+  uint32_t t = HAL_GetTick() / 1000U;
+  const char *pump  = pump_on ? "ON" : "OFF";
+  const char *valve = valve_str(valve_state);
+  uint8_t fault  = (sensor_fail_cnt >= WC_SENSOR_FAIL_LIMIT) ? 1U : 0U;
+
+  if (wl == NULL)
+  {
+    APP_PPRINTF("%u,,,%s,%s,%u,%u,%u\r\n", (unsigned)t, pump, valve, fault, pump_locked, fill_paused);
+    return;
+  }
+  int32_t x10 = (int32_t)lroundf(wl->level_cm * 10.0f);
+  int32_t a10 = (x10 < 0) ? -x10 : x10;
+  APP_PPRINTF("%u,%u,%s%d.%d,%s,%s,%u,%u,%u\r\n", (unsigned)t, wl->distance_mm,
+              (x10 < 0) ? "-" : "", (int)(a10 / 10), (int)(a10 % 10),
+              pump, valve, fault, pump_locked, fill_paused);
+#else
+  if (wl == NULL)
+  {
+    return;   /* 실패는 WC_EVT 메시지로 출력됨 */
+  }
   /* printf가 float를 지원하지 않으므로 0.1cm 단위 정수로 출력 */
   int32_t x10 = (int32_t)lroundf(wl->level_cm * 10.0f);
   int32_t a10 = (x10 < 0) ? -x10 : x10;
@@ -163,6 +193,7 @@ static void log_status(const WaterLevel_Result_t *wl)
               pump_on ? "ON" : "OFF",
               pump_locked ? "(LOCKED)" : (fill_paused ? "(PAUSE)" : ""),
               valve_str(valve_state));
+#endif
 }
 
 /* ------------------------------------------------------------------------- */
@@ -194,6 +225,12 @@ void WaterCtrl_Init(void)
   /* 부팅 시 밸브 위치를 알 수 없으므로 닫기부터 수행 */
   valve_command(WC_VALVE_CLOSED);
   control_due = 1;
+
+#if (WC_LOG_CSV == 1)
+  /* CSV만 나오도록 LoRaWAN/드라이버 로그 숨김 (APP_PPRINTF는 항상 출력됨) */
+  UTIL_ADV_TRACE_SetVerboseLevel(VLEVEL_OFF);
+  APP_PPRINTF("\r\ntime_s,dist_mm,level_cm,pump,valve,sensor_fault,pump_locked,pump_paused\r\n");
+#endif
 }
 
 void WaterCtrl_Process(void)
@@ -223,13 +260,14 @@ void WaterCtrl_Process(void)
         fill_paused = 1;
       }
       valve_command(WC_VALVE_CLOSED);
-      APP_PPRINTF("Water: SENSOR FAULT (%d) x%u -> pump OFF, valve %s\r\n",
+      WC_EVT("Water: SENSOR FAULT (%d) x%u -> pump OFF, valve %s\r\n",
                   st, sensor_fail_cnt, valve_str(valve_state));
     }
     else
     {
-      APP_PPRINTF("Water read failed: %d (%u/%u)\r\n", st, sensor_fail_cnt, WC_SENSOR_FAIL_LIMIT);
+      WC_EVT("Water read failed: %d (%u/%u)\r\n", st, sensor_fail_cnt, WC_SENSOR_FAIL_LIMIT);
     }
+    log_status(NULL);
     return;
   }
   sensor_fail_cnt = 0;
@@ -242,7 +280,7 @@ void WaterCtrl_Process(void)
   if (pump_locked && ((now - pump_lock_tick) >= WC_PUMP_LOCKOUT_MS))
   {
     pump_locked = 0;
-    APP_PPRINTF("Water: pump lockout released\r\n");
+    WC_EVT("Water: pump lockout released\r\n");
   }
 
   /* ---- 배수 밸브 ----
@@ -256,7 +294,7 @@ void WaterCtrl_Process(void)
       fill_active = 0;
       fill_paused = 0;
       drain_pending = 1;
-      APP_PPRINTF("Water: fill done -> valve opens in %us\r\n", (unsigned)(WC_DRAIN_OPEN_DELAY_MS / 1000U));
+      WC_EVT("Water: fill done -> valve opens in %us\r\n", (unsigned)(WC_DRAIN_OPEN_DELAY_MS / 1000U));
     }
   }
 
@@ -286,7 +324,7 @@ void WaterCtrl_Process(void)
       fill_active    = 1;
       fill_paused    = 0;
       pump_set(1, now);
-      APP_PPRINTF("Water: fill start\r\n");
+      WC_EVT("Water: fill start\r\n");
     }
   }
   else if (level >= WC_PUMP_OFF_ABOVE_CM)
@@ -295,7 +333,7 @@ void WaterCtrl_Process(void)
     fill_active = 0;
     fill_paused = 0;
     drain_pending = 1;
-    APP_PPRINTF("Water: fill done -> valve opens in %us\r\n", (unsigned)(WC_DRAIN_OPEN_DELAY_MS / 1000U));
+    WC_EVT("Water: fill done -> valve opens in %us\r\n", (unsigned)(WC_DRAIN_OPEN_DELAY_MS / 1000U));
   }
   else if (fill_paused)
   {
@@ -306,7 +344,7 @@ void WaterCtrl_Process(void)
     {
       fill_paused    = 0;
       pump_set(1, now);
-      APP_PPRINTF("Water: fill resume\r\n");
+      WC_EVT("Water: fill resume\r\n");
     }
   }
   else  /* 펌프 동작 중 */
@@ -322,7 +360,7 @@ void WaterCtrl_Process(void)
       pause = 1;
       pump_locked = 1;
       pump_lock_tick = now;
-      APP_PPRINTF("Water: pump max run time exceeded -> LOCKED\r\n");
+      WC_EVT("Water: pump max run time exceeded -> LOCKED\r\n");
     }
 
     if (pause)

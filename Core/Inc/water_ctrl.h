@@ -53,6 +53,12 @@ extern "C" {
 #define WC_PUMP_LOCKOUT_MS         (60U * 60U * 1000U)   /* 최대 운전 초과 시 잠금 1시간 */
 #define WC_SENSOR_FAIL_LIMIT       5U                    /* 연속 측정 실패 허용 횟수 */
 
+/* ---- 로그 형식 ----
+ * 1 = CSV (부팅 시 헤더 1줄 + 측정마다 1줄, LoRaWAN/드라이버 로그는 숨김)
+ *     time_s,dist_mm,level_cm,pump,valve,sensor_fault,pump_locked,pump_paused
+ * 0 = 기존 사람이 읽는 로그 (Water: dist=... 및 이벤트 메시지, LoRaWAN 로그 포함) */
+#define WC_LOG_CSV                 1
+
 /* ---- 릴레이 배선 ---- */
 #define WC_VALVE_OPEN_RELAY        RELAY_1
 #define WC_VALVE_CLOSE_RELAY       RELAY_2
