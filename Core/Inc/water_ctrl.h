@@ -43,6 +43,12 @@ extern "C" {
 #define WC_DRAIN_CLOSE_BELOW_CM    (-15.0f)
 #define WC_DRAIN_OPEN_ABOVE_CM     5.0f
 
+/* ---- 단계 급수 ----
+ * 급수 시작 후 수위가 STEP_CM 오를 때마다 펌프를 PAUSE_MS 동안 멈췄다가 다시 돌림
+ * PUMP_OFF_ABOVE_CM에 도달하면 급수 종료 */
+#define WC_FILL_STEP_CM            5.0f
+#define WC_FILL_PAUSE_MS           (5U * 60U * 1000U)    /* 단계마다 5분 정지 */
+
 /* ---- 시간 설정 (ms) ---- */
 #define WC_CONTROL_PERIOD_MS       1000U                 /* 측정/제어 주기 */
 #define WC_VALVE_TRAVEL_MS         15000U                /* 밸브 완전 열림/닫힘 소요시간 (사양 10초 + 여유 5초) */
@@ -73,6 +79,7 @@ typedef struct
   float    level_cm;        /* 마지막 정상 측정 수위 */
   uint8_t  pump_on;
   uint8_t  pump_locked;
+  uint8_t  pump_paused;     /* 단계 급수 중 5분 대기 상태 */
   uint8_t  sensor_fault;    /* 연속 실패 한도 초과 상태 */
   WaterCtrl_Valve_t valve;  /* 밸브 상태 */
   uint8_t  valve_opening;   /* valve == MOVING일 때: 1=열리는 중, 0=닫히는 중 */

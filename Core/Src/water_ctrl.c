@@ -44,6 +44,12 @@ static uint8_t  pump_locked;
 static uint32_t pump_lock_tick;
 static uint8_t  sensor_fail_cnt;
 
+/* 단계 급수 상태 */
+static uint8_t  fill_active;      /* 급수 사이클 진행 중 (-15cm에서 시작 ~ 5cm 도달까지) */
+static uint8_t  fill_paused;      /* 단계 대기 중 */
+static uint32_t fill_pause_tick;
+static float    fill_step_base;   /* 현재 단계 시작 수위 */
+
 static WaterLevel_Result_t last_wl;
 static uint8_t  last_wl_valid;
 
@@ -156,7 +162,8 @@ static void log_status(const WaterLevel_Result_t *wl)
   int32_t a10 = (x10 < 0) ? -x10 : x10;
   APP_PPRINTF("Water: dist=%u mm, level=%s%d.%d cm | pump=%s%s valve=%s\r\n",
               wl->distance_mm, (x10 < 0) ? "-" : "", (int)(a10 / 10), (int)(a10 % 10),
-              pump_on ? "ON" : "OFF", pump_locked ? "(LOCKED)" : "",
+              pump_on ? "ON" : "OFF",
+              pump_locked ? "(LOCKED)" : (fill_paused ? "(PAUSE)" : ""),
               valve_str(valve_state));
 }
 
@@ -213,6 +220,11 @@ void WaterCtrl_Process(void)
     if (sensor_fail_cnt >= WC_SENSOR_FAIL_LIMIT)
     {
       pump_set(0, now);
+      if (fill_active && !fill_paused)
+      {
+        fill_paused = 1;
+        fill_pause_tick = now;
+      }
       valve_command(WC_VALVE_CLOSED);
       APP_PPRINTF("Water: SENSOR FAULT (%d) x%u -> pump OFF, valve %s\r\n",
                   st, sensor_fail_cnt, valve_str(valve_state));
@@ -247,33 +259,67 @@ void WaterCtrl_Process(void)
     valve_command(WC_VALVE_CLOSED);
   }
 
-  /* ---- 급수 펌프 ---- */
-  if (pump_on)
-  {
-    if (level >= WC_PUMP_OFF_ABOVE_CM)
-    {
-      pump_set(0, now);
-    }
-    else if (valve_state != WC_VALVE_CLOSED)
-    {
-      pump_set(0, now);
-    }
-    else if ((now - pump_on_tick) >= WC_PUMP_MAX_RUN_MS)
-    {
-      pump_set(0, now);
-      pump_locked = 1;
-      pump_lock_tick = now;
-      APP_PPRINTF("Water: pump max run time exceeded -> LOCKED\r\n");
-    }
-  }
-  else
+  /* ---- 급수 펌프 (단계 급수) ----
+   * -15cm 이하에서 급수 시작 → 5cm 오를 때마다 5분 정지 → 5cm 도달 시 종료 */
+  if (!fill_active)
   {
     if ((level <= WC_PUMP_ON_BELOW_CM) &&
         !pump_locked &&
         (valve_state == WC_VALVE_CLOSED) &&
         ((now - pump_off_tick) >= WC_PUMP_MIN_OFF_MS))
     {
+      fill_active    = 1;
+      fill_paused    = 0;
+      fill_step_base = level;
       pump_set(1, now);
+      APP_PPRINTF("Water: fill start\r\n");
+    }
+  }
+  else if (level >= WC_PUMP_OFF_ABOVE_CM)
+  {
+    pump_set(0, now);
+    fill_active = 0;
+    fill_paused = 0;
+    APP_PPRINTF("Water: fill done\r\n");
+  }
+  else if (fill_paused)
+  {
+    if (((now - fill_pause_tick) >= WC_FILL_PAUSE_MS) &&
+        !pump_locked &&
+        (valve_state == WC_VALVE_CLOSED))
+    {
+      fill_paused    = 0;
+      fill_step_base = level;
+      pump_set(1, now);
+      APP_PPRINTF("Water: fill resume\r\n");
+    }
+  }
+  else  /* 펌프 동작 중 */
+  {
+    uint8_t pause = 0;
+
+    if (valve_state != WC_VALVE_CLOSED)
+    {
+      pause = 1;
+    }
+    else if (level >= (fill_step_base + WC_FILL_STEP_CM))
+    {
+      pause = 1;
+      APP_PPRINTF("Water: fill step reached -> pause\r\n");
+    }
+    else if ((now - pump_on_tick) >= WC_PUMP_MAX_RUN_MS)
+    {
+      pause = 1;
+      pump_locked = 1;
+      pump_lock_tick = now;
+      APP_PPRINTF("Water: pump max run time exceeded -> LOCKED\r\n");
+    }
+
+    if (pause)
+    {
+      pump_set(0, now);
+      fill_paused = 1;
+      fill_pause_tick = now;
     }
   }
 
@@ -291,6 +337,7 @@ void WaterCtrl_GetStatus(WaterCtrl_Status_t *status)
   status->level_cm      = last_wl.level_cm;
   status->pump_on       = pump_on;
   status->pump_locked   = pump_locked;
+  status->pump_paused   = fill_paused;
   status->sensor_fault  = (sensor_fail_cnt >= WC_SENSOR_FAIL_LIMIT) ? 1U : 0U;
   status->valve         = valve_state;
   status->valve_opening = (valve_target == WC_VALVE_OPEN) ? 1U : 0U;

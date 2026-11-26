@@ -818,7 +818,7 @@ static void SendTxData(uint8_t port)
    *   [2..3] int16   수위 (0.1 cm 단위)   0x7FFF = 측정값 없음
    *   [4]    uint8   펌프   0=OFF, 1=ON
    *   [5]    uint8   밸브   0=UNKNOWN, 1=CLOSED, 2=OPEN, 3=OPENING, 4=CLOSING
-   *   [6]    uint8   플래그 bit0=센서 고장, bit1=펌프 잠금
+   *   [6]    uint8   플래그 bit0=센서 고장, bit1=펌프 잠금, bit2=단계 급수 대기
    */
   WaterCtrl_Status_t ws;
   uint8_t bufferSize = 0;
@@ -857,7 +857,7 @@ static void SendTxData(uint8_t port)
   AppDataBuffer[bufferSize++] = (uint8_t)(((uint16_t)level_x10) & 0xFF);
   AppDataBuffer[bufferSize++] = ws.pump_on ? 1U : 0U;
   AppDataBuffer[bufferSize++] = valve_code;
-  AppDataBuffer[bufferSize++] = (uint8_t)((ws.sensor_fault ? 0x01U : 0U) | (ws.pump_locked ? 0x02U : 0U));
+  AppDataBuffer[bufferSize++] = (uint8_t)((ws.sensor_fault ? 0x01U : 0U) | (ws.pump_locked ? 0x02U : 0U) | (ws.pump_paused ? 0x04U : 0U));
 
   APP_LOG(TS_ON, VLEVEL_M, "Uplink: dist=%u level_x10=%d pump=%u valve=%u flags=0x%02X\r\n",
           dist_mm, level_x10, AppDataBuffer[4], valve_code, AppDataBuffer[6]);
