@@ -15,7 +15,8 @@
   *   조건: DRAIN_CLOSE < PUMP_OFF <= DRAIN_OPEN
   *
   *   현재 설정은 "채우고 빼기 반복" 운전:
-  *     5cm 미만 + 밸브 닫힘 → 펌프 ON (5cm 오를 때마다 5분 정지) → 5cm 도달 → 펌프 OFF, 밸브 열기
+  *     5cm 미만 + 밸브 닫힘 → 펌프 ON (5cm 오를 때마다 5분 정지) → 5cm 도달 → 펌프 즉시 OFF
+  *     → 1분 대기 → 밸브 열기
   *     → -15cm까지 배수 → 밸브 닫고 다시 급수 ...
   *   전원 재투입 시: 밸브 닫기 후 현재 수위에서 바로 급수 재개
   *
@@ -54,6 +55,7 @@ extern "C" {
 #define WC_VALVE_DEADTIME_MS       500U                  /* 방향 전환 전 양쪽 OFF 유지 시간 */
 #define WC_PUMP_MAX_RUN_MS         (30U * 60U * 1000U)   /* 펌프 최대 연속 운전 30분 */
 #define WC_PUMP_MIN_OFF_MS         (60U * 1000U)         /* 펌프 최소 정지 1분 */
+#define WC_DRAIN_OPEN_DELAY_MS     (60U * 1000U)         /* 펌프 정지 후 배수 밸브 열기까지 대기 1분 */
 #define WC_PUMP_LOCKOUT_MS         (60U * 60U * 1000U)   /* 최대 운전 초과 시 잠금 1시간 */
 #define WC_SENSOR_FAIL_LIMIT       5U                    /* 연속 측정 실패 허용 횟수 */
 

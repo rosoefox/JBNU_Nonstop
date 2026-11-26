@@ -48,6 +48,7 @@ static uint8_t  fill_active;      /* 급수 사이클 진행 중 (-15cm에서 �
 static uint8_t  fill_paused;      /* 단계 대기 중 */
 static uint32_t fill_pause_tick;
 static float    fill_step_base;   /* 현재 단계 시작 수위 */
+static uint8_t  drain_pending;    /* 급수 완료 → 배수 밸브 열기 대기 중 (-15cm까지 배수 끝날 때까지 급수 금지) */
 
 static WaterLevel_Result_t last_wl;
 static uint8_t  last_wl_valid;
@@ -247,15 +248,31 @@ void WaterCtrl_Process(void)
     APP_PPRINTF("Water: pump lockout released\r\n");
   }
 
-  /* ---- 배수 밸브 ---- */
+  /* ---- 배수 밸브 ----
+   * 5cm 이상이면 펌프 즉시 OFF, 펌프가 멈춘 뒤 1분이 지나면 밸브 열기
+   * 급수 완료 후에는 수위가 살짝 내려가도 1분 뒤 반드시 배수 시작 */
   if (level >= WC_DRAIN_OPEN_ABOVE_CM)
   {
     pump_set(0, now);
-    valve_command(WC_VALVE_OPEN);
+    if (fill_active)
+    {
+      fill_active = 0;
+      fill_paused = 0;
+      drain_pending = 1;
+      APP_PPRINTF("Water: fill done -> valve opens in %us\r\n", (unsigned)(WC_DRAIN_OPEN_DELAY_MS / 1000U));
+    }
   }
-  else if (level <= WC_DRAIN_CLOSE_BELOW_CM)
+
+  if (level <= WC_DRAIN_CLOSE_BELOW_CM)
   {
+    drain_pending = 0;   /* 배수 완료 */
     valve_command(WC_VALVE_CLOSED);
+  }
+  else if ((drain_pending || (level >= WC_DRAIN_OPEN_ABOVE_CM)) &&
+           !pump_on &&
+           ((now - pump_off_tick) >= WC_DRAIN_OPEN_DELAY_MS))
+  {
+    valve_command(WC_VALVE_OPEN);
   }
 
   /* ---- 급수 펌프 (단계 급수) ----
@@ -264,6 +281,7 @@ void WaterCtrl_Process(void)
   if (!fill_active)
   {
     if ((level < WC_PUMP_OFF_ABOVE_CM) &&
+        !drain_pending &&
         !pump_locked &&
         (valve_state == WC_VALVE_CLOSED) &&
         ((now - pump_off_tick) >= WC_PUMP_MIN_OFF_MS))
@@ -280,7 +298,8 @@ void WaterCtrl_Process(void)
     pump_set(0, now);
     fill_active = 0;
     fill_paused = 0;
-    APP_PPRINTF("Water: fill done\r\n");
+    drain_pending = 1;
+    APP_PPRINTF("Water: fill done -> valve opens in %us\r\n", (unsigned)(WC_DRAIN_OPEN_DELAY_MS / 1000U));
   }
   else if (fill_paused)
   {
