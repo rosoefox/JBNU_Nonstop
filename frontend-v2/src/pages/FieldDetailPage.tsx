@@ -6,6 +6,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import type { LatLngBoundsExpression } from 'leaflet'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import LevelChart, { type LevelSeries } from '../components/LevelChart'
+import LiveCamera, { hasCamera } from '../components/LiveCamera'
 import VworldMap from '../components/VworldMap'
 import { Empty, InfoList, LoadState, PeriodTabs } from '../components/common'
 import { Card, CardHeader, StatusBadge } from '../components/ui'
@@ -92,8 +93,10 @@ export default function FieldDetailPage() {
         </select>
       </div>
 
-      {/* 지도 + 현재 상태 (grid-cols-1: 좁은 화면에서 안의 표가 화면 밖으로 늘어나지 않게) */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      {/* 지도 (+ 카메라) + 현재 상태 (grid-cols-1: 좁은 화면에서 안의 표가 화면 밖으로 늘어나지 않게) */}
+      <div className={clsx('grid grid-cols-1 gap-5', hasCamera(field.id)
+        ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)_minmax(0,1fr)]'
+        : 'lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]')}>
         <Card className="h-[320px] overflow-hidden">
           <VworldMap bounds={bounds}>
             {field.boundary && (
@@ -112,6 +115,9 @@ export default function FieldDetailPage() {
             })}
           </VworldMap>
         </Card>
+
+        {/* 실시간 카메라 (카메라가 연결된 논만). 넓은 화면에서는 줄 높이에 맞춰 늘어남. key: 논을 바꾸면 다시 연결 */}
+        <LiveCamera key={field.id} fieldId={field.id} className="h-[420px] lg:h-auto lg:min-h-[320px]" />
 
         <div className="grid grid-cols-1 gap-5">
           <Card className="px-5 py-4">
