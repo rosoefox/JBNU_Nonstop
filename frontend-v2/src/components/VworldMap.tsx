@@ -1,9 +1,8 @@
 import clsx from 'clsx'
 import { useEffect, useState, type ReactNode } from 'react'
-import { MapContainer, TileLayer, useMap } from 'react-leaflet'
+import { MapContainer, useMap } from 'react-leaflet'
 import type { LatLngBoundsExpression } from 'leaflet'
-
-const VWORLD_KEY = import.meta.env.VITE_VWORLD_KEY
+import BaseTileLayer from './BaseTileLayer'
 
 // 처음 한 번, 그리고 맞출 범위가 바뀌었을 때만 지도를 이동 (리렌더마다 튀지 않게 문자열로 비교)
 function FitBounds({ bounds }: { bounds: LatLngBoundsExpression | null }) {
@@ -26,14 +25,7 @@ export default function VworldMap({ bounds, children, className }: {
   return (
     <div className={clsx('relative isolate h-full w-full', className)}>
       <MapContainer center={[35.8468, 127.1294]} zoom={15} className="h-full w-full" zoomControl={false}>
-        <TileLayer
-          key={satellite ? 'sat' : 'base'}
-          attribution="© 브이월드"
-          maxZoom={19}
-          url={satellite
-            ? `https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_KEY}/Satellite/{z}/{y}/{x}.jpeg`
-            : `https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_KEY}/Base/{z}/{y}/{x}.png`}
-        />
+        <BaseTileLayer satellite={satellite} />
         <FitBounds bounds={bounds} />
         {children}
       </MapContainer>

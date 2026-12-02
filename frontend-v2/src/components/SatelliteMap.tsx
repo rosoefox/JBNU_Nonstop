@@ -1,11 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
-import { MapContainer, TileLayer, useMap } from 'react-leaflet'
+import { MapContainer, useMap } from 'react-leaflet'
 import type { LatLngBoundsExpression } from 'leaflet'
-
-const vworldKey = import.meta.env.VITE_VWORLD_KEY
-const imageryUrl = vworldKey
-  ? `https://api.vworld.kr/req/wmts/1.0.0/${vworldKey}/Satellite/{z}/{y}/{x}.jpeg`
-  : 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+import BaseTileLayer from './BaseTileLayer'
 
 function FitBounds({ bounds }: { bounds: LatLngBoundsExpression | null }) {
   const map = useMap()
@@ -23,11 +19,8 @@ export default function SatelliteMap({ bounds, children }: {
 }) {
   return (
     <MapContainer center={[35.8468, 127.1294]} zoom={15} className="h-full w-full" zoomControl={false}>
-      <TileLayer
-        url={imageryUrl}
-        maxZoom={19}
-        attribution={vworldKey ? '© 브이월드' : '© Esri, Maxar, Earthstar Geographics'}
-      />
+      {/* V-WORLD 위성 (키가 없거나 응답이 없으면 Esri 위성) */}
+      <BaseTileLayer satellite />
       <FitBounds bounds={bounds} />
       {children}
     </MapContainer>
