@@ -20,7 +20,6 @@ AWD(주기적 습윤 건조) 논의 수위를 IoT 센서로 측정하고, 웹에
 |---|---|
 | `backend/` | FastAPI 서버: 필지·센서·수위·알림·AWD 지표·MRV 계산, OGC SensorThings API v1.1, Sentinel-1 분석 |
 | `frontend-v2/` | 웹 (React + Vite + Tailwind). 대시보드, 관제, 알림, MRV 보고서, 위성 검증, 관리 |
-| `frontend/` | 이전 버전 웹 (보관용) |
 | `config.json` | Sentinel-1 분석 설정 (프로젝트 ID, 기간, 판정 기준값). 비밀 정보 없음 |
 
 ## 실행
