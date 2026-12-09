@@ -11,7 +11,7 @@ const NAV: { to: string; label: string; icon: typeof Map; main?: boolean }[] = [
   { to: '/', label: '관제', icon: Map },
   { to: '/alerts', label: '알림', icon: Bell },
   { to: '/mrv', label: 'MRV 보고서', icon: FileText },
-  { to: '/validation', label: '위성·드론 검증', icon: Satellite },
+  { to: '/validation', label: '위성 검증', icon: Satellite },
   { to: '/admin', label: '관리', icon: Settings },
 ]
 

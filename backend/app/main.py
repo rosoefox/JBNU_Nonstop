@@ -320,7 +320,7 @@ def update_node(node_id: int, body: NodeUpdate):
     return to_dict(row)
 
 
-LOG_COLUMNS = "node_id, inner_water_level, pump_on, battery_voltage, measured_at, is_experiment"
+LOG_COLUMNS = "node_id, inner_water_level, pump_on, measured_at, is_experiment"
 
 # 기간이 길면 점이 너무 많아져서 일정 간격으로 평균을 내서 보냄 (None = 원본 그대로)
 PERIODS = {
@@ -389,12 +389,12 @@ def node_logs(node_id: int, period: Literal["1h", "1d", "1w", "1m", "all"] = "1d
         else:
             query = (
                 "select node_id, round(avg(inner_water_level)::numeric, 1) as inner_water_level, "
-                "bool_or(pump_on) as pump_on, round(avg(battery_voltage)::numeric, 2) as battery_voltage, "
+                "bool_or(pump_on) as pump_on, "
                 "date_bin(cast(:bucket as interval), measured_at, timestamptz '2000-01-01') as measured_at, "
                 "bool_or(is_experiment) as is_experiment "
                 "from sensor_logs "
                 f"where node_id = :node_id and {window} "
-                "group by node_id, 5 order by 5"
+                "group by node_id, 4 order by 4"
             )
         rows = conn.execute(
             text(query), {"node_id": node_id, "start": start, "end": end, "bucket": bucket}
@@ -738,11 +738,11 @@ def refresh_derived_alerts(conn) -> None:
     # (사람이 먼저 해결 처리해도 같은 끊김으로 다시 만들지 않도록 마지막 측정 이후 알람 유무로 판단)
     conn.execute(
         text(
-            "insert into alerts (node_id, alert_type, water_level, message, created_at, is_test, is_experiment) "
+            "insert into alerts (node_id, alert_type, water_level, message, created_at, is_experiment) "
             "select l.node_id, 'COMM_LOST', l.inner_water_level, "
             "       '마지막 측정 후 ' || :minutes || '분 넘게 데이터 없음', "
-            "       l.measured_at + make_interval(mins => :minutes), l.is_test, l.is_experiment "
-            "from (select distinct on (node_id) node_id, inner_water_level, measured_at, is_test, is_experiment "
+            "       l.measured_at + make_interval(mins => :minutes), l.is_experiment "
+            "from (select distinct on (node_id) node_id, inner_water_level, measured_at, is_experiment "
             "      from sensor_logs order by node_id, measured_at desc) l "
             "where l.measured_at < now() - make_interval(mins => :minutes) "
             "  and l.node_id in (select id from nodes where is_active) "  # 사용 안 함 센서는 제외
@@ -778,7 +778,7 @@ def refresh_derived_alerts(conn) -> None:
     conn.execute(
         text(
             "with l as ("
-            "  select node_id, measured_at, inner_water_level as lv, is_test, is_experiment, "
+            "  select node_id, measured_at, inner_water_level as lv, is_experiment, "
             "         case when inner_water_level <= :dry then 'LOW' "
             "              when inner_water_level > :target then 'HIGH' end as state "
             "  from sensor_logs where inner_water_level is not null "
@@ -788,7 +788,7 @@ def refresh_derived_alerts(conn) -> None:
             "          - row_number() over (partition by node_id, state order by measured_at) as grp from l), "
             "ep as ("
             "  select node_id, state, min(measured_at) as started, max(measured_at) as ended, "
-            "         min(lv) as lowest, max(lv) as highest, bool_or(is_test) as is_test, "
+            "         min(lv) as lowest, max(lv) as highest, "
             "         bool_or(is_experiment) as is_experiment "
             "  from g where state is not null group by node_id, state, grp), "
             "a as ("
@@ -797,12 +797,12 @@ def refresh_derived_alerts(conn) -> None:
             "              when n.has_pump then 'IRRIGATION_FAIL' else 'LOW_WATER' end as alert_type "
             "  from ep join nodes n on n.id = ep.node_id "
             "  where ep.ended - ep.started >= make_interval(mins => :mins)) "
-            "insert into alerts (node_id, alert_type, water_level, message, created_at, is_test, is_experiment) "
+            "insert into alerts (node_id, alert_type, water_level, message, created_at, is_experiment) "
             "select a.node_id, a.alert_type, "
             "       case when a.state = 'HIGH' then a.highest else a.lowest end, "
             "       case a.alert_type when 'HIGH_WATER' then :msg_high when 'LOW_WATER' then :msg_low "
             "            else :msg_fail end, "
-            "       a.alert_at, a.is_test, a.is_experiment "
+            "       a.alert_at, a.is_experiment "
             "from a "
             "where not exists (select 1 from alerts x where x.node_id = a.node_id "
             "                  and x.alert_type = a.alert_type and x.created_at = a.alert_at)"

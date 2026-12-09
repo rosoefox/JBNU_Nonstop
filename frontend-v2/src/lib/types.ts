@@ -48,7 +48,6 @@ export interface SensorLog {
   node_id: number
   inner_water_level: number
   pump_on: boolean | null
-  battery_voltage: number | null
   measured_at: string
   is_experiment?: boolean // 실험 모드에서 들어온 데이터
 }
