@@ -3,7 +3,8 @@ import type { AlertType, Node, Period, WaterRegime } from './types'
 
 export const DRY_LEVEL_CM = -15 // 이 아래로 내려가면 재관개 (낙수 1회)
 export const TARGET_LEVEL_CM = 5 // 재관개 목표 수위
-export const REARM_LEVEL_CM = -10 // 이 위로 회복돼야 다음 낙수를 셈 (중복 집계 방지)
+export const DRAIN_TOLERANCE_CM = 1 // 낙수 판정 때 허용하는 센서 오차 (-14cm 이하면 -15cm 도달로 셈)
+export const REARM_LEVEL_CM = 4 // 이 위로 다시 채워져야 다음 낙수를 셈 (중복 집계 방지)
 // 업링크 주기를 아직 몰라서 30분으로 잡음 (백엔드 COMM_LOST_MINUTES와 같이 조정)
 export const STALE_MINUTES = 30
 // 논이 하나도 없을 때 지도 기본 위치 (전북대 전주캠퍼스)

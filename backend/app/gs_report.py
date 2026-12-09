@@ -258,7 +258,7 @@ def build_gs_docx(field: dict, mrv: dict, inp: dict) -> bytes:
             f"The water-level sensor(s) ({sensors}) operated throughout the monitoring period and recorded "
             f"{mrv['sample_count']:,} measurements (median interval: {interval if interval else '-'} min; "
             f"data availability: {num(ind['uptime_rate'], 1) if ind.get('uptime_rate') is not None else '-'}%).",
-            f"{len(drains)} drainage event(s) (water level at or below -15 cm) were recorded; the on-season water regime "
+            f"{len(drains)} drainage event(s) (water level reaching -15 cm, with a 1 cm sensor tolerance) were recorded; the on-season water regime "
             f"is therefore classified as \"{REGIME_EN[regime]}\" (SF_w = {f['sf_w']}).",
             f"AWD compliance (re-irrigation within {ind['compliance_hours']} hours after reaching -15 cm): {compliance}.",
             f"Organic amendment: {organic}. Pre-season water regime: {preseason}.",
@@ -390,7 +390,9 @@ def build_gs_docx(field: dict, mrv: dict, inp: dict) -> bytes:
     # 9) D.2 측정 파라미터 표
     wl_method = ("The water level is measured by an ultrasonic distance sensor mounted above a perforated water tube "
                  "installed in the field. Water level = (sensor-to-soil distance) − (measured distance); "
-                 "a drainage event is counted when the level reaches -15 cm and re-armed after recovery above -10 cm.")
+                 "a drainage event is counted when the level reaches -15 cm (with a 1 cm sensor tolerance, i.e. at or "
+                 "below -14 cm) and re-armed after the field is refilled above +4 cm. Isolated single-reading spikes "
+                 "(more than 8 cm from both neighbouring readings) are excluded.")
     monitored = [
         dict(id="AWD.14", name="A", desc="Project area", unit="ha", eq="E.1, E.2", purpose=["Baseline", "Project"],
              value=num(area, 4), source="V-WORLD cadastral parcel boundary (PNU " + (field.get("pnu") or "-") + ")",

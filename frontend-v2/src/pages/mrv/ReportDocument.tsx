@@ -2,7 +2,7 @@
 import { Download, FileText } from 'lucide-react'
 import { useState } from 'react'
 import { downloadGsDocx } from '../../lib/api'
-import { DRY_LEVEL_CM, REARM_LEVEL_CM, STALE_MINUTES, WATER_REGIMES } from '../../lib/domain'
+import { DRAIN_TOLERANCE_CM, DRY_LEVEL_CM, REARM_LEVEL_CM, STALE_MINUTES, WATER_REGIMES } from '../../lib/domain'
 import { Formula, Grid, KeyValue, Section, Sub } from './parts'
 import { ddmmyyyy, fmt, kstStamp, toDms, type GsReport } from './shared'
 
@@ -47,7 +47,7 @@ export default function ReportDocument({ report }: { report: GsReport }) {
 
   const kpis = [
     { label: '모니터링 기간', value: `${mrv.season_days}일`, sub: period },
-    { label: '낙수 (AWD 사이클)', value: `${drains}회`, sub: `${DRY_LEVEL_CM}cm 이하 도달 기준` },
+    { label: '낙수 (AWD 사이클)', value: `${drains}회`, sub: `${DRY_LEVEL_CM}cm 도달 기준 (오차 ${DRAIN_TOLERANCE_CM}cm 허용)` },
     { label: '물관리 구분', value: regime.label, sub: `SF_w = ${f.sf_w}` },
     { label: '순 감축량 (GS VERs)', value: `${fmt(c.net_tco2e, 3)}`, unit: 'tCO2e', sub: `불확도 ${unc}% 차감 후` },
   ]
@@ -185,7 +185,7 @@ export default function ReportDocument({ report }: { report: GsReport }) {
             ['A', '사업 면적', 'ha', fmt(mrv.area_ha), '논 등록 정보', '기간당 1회', '필지 정보와 대조'],
             ['t', '재배 일수', 'day', mrv.season_days, '이앙일·수확일 기록', '기간당 1회', '영농 기록과 대조'],
             ['WL', '논 내부 수위', 'cm', `${mrv.sample_count.toLocaleString('en-US')}건`, '수위 센서 연속 측정', mrv.interval_min ? `${mrv.interval_min}분` : '-', '결측·통신 끊김 알림, 원본 보관'],
-            ['N_drain', '낙수 횟수 → SF_w', '회', `${drains}회 (${regime.label})`, `${DRY_LEVEL_CM}cm 이하 도달 시 1회`, '연속', `${REARM_LEVEL_CM}cm 회복 전 중복 집계 안 함`],
+            ['N_drain', '낙수 횟수 → SF_w', '회', `${drains}회 (${regime.label})`, `${DRY_LEVEL_CM}cm 도달 시 1회 (센서 오차 ${DRAIN_TOLERANCE_CM}cm 허용, 순간 튄 값 제외)`, '연속', `+${REARM_LEVEL_CM}cm까지 다시 채워지기 전 중복 집계 안 함`],
           ]} />
         </Sub>
         <Sub code="D.2" title="낙수 사건 기록 (N_drain 증빙)">

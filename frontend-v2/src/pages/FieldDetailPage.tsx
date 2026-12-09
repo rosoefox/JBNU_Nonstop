@@ -129,13 +129,7 @@ export default function FieldDetailPage() {
               센서 {nodes.length}대 중 {summary.activeNodes}대 수신 중 · {summary.lastMeasuredAt ? `${timeAgo(summary.lastMeasuredAt)} 측정` : '측정 기록 없음'}
             </p>
           </Card>
-          <ParcelCard fieldId={field.id} latitude={field.latitude} longitude={field.longitude}
-            rows={[
-              ['PNU', field.pnu ?? '-'],
-              ['필지 면적', field.parcel_area_ha !== null ? `${field.parcel_area_ha.toLocaleString('ko-KR')} ha` : '-'],
-              ['사업 면적', field.area_ha !== null ? `${field.area_ha} ha` : '미입력'],
-            ]}
-            hasParcel={!!field.pnu} />
+          <NodeTable nodes={nodes} latest={latest.map} />
         </div>
       </div>
 
@@ -175,7 +169,13 @@ export default function FieldDetailPage() {
       </Card>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <NodeTable nodes={nodes} latest={latest.map} />
+        <ParcelCard fieldId={field.id} latitude={field.latitude} longitude={field.longitude}
+          rows={[
+            ['PNU', field.pnu ?? '-'],
+            ['필지 면적', field.parcel_area_ha !== null ? `${field.parcel_area_ha.toLocaleString('ko-KR')} ha` : '-'],
+            ['사업 면적', field.area_ha !== null ? `${field.area_ha} ha` : '미입력'],
+          ]}
+          hasParcel={!!field.pnu} />
         <Card>
           <CardHeader title={`이 필지의 미해결 알림 ${unresolved.length}건`}
             aside={<Link to={`/alerts?field=${field.id}`} className="inline-flex items-center gap-1 text-xs font-medium text-rain-600 hover:underline">알림에서 보기 <ArrowRight className="size-3" /></Link>} />

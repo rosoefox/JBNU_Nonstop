@@ -392,10 +392,15 @@ def node_logs(node_id: int, period: Literal["1h", "1d", "1w", "1m", "all"] = "1d
     return [to_dict(r) for r in rows]
 
 
-# 낙수 = 수위가 -15cm 이하까지 내려간 횟수 (완전히 마른 경우만 세는 보수적 기준).
-# 기준선 근처 흔들림으로 중복 집계되지 않게, -10cm 위로 회복된 뒤에만 다음 낙수를 셈.
+# 낙수 = 수위가 재관개 기준(-15cm)까지 내려간 횟수.
+# 펌프가 -15cm 근처에서 바로 켜지면 센서값이 -14.8cm 정도에서 멈추기도 해서, 센서 오차 1cm를 허용해 -14cm 이하면 도달로 셈.
+# 기준선 근처 흔들림으로 중복 집계되지 않게, +4cm 위로 다시 채워진 뒤에만 다음 낙수를 셈.
 DRY_LEVEL_CM = -15.0
-REARM_LEVEL_CM = -10.0
+DRAIN_TOLERANCE_CM = 1.0
+DRAIN_COUNT_CM = DRY_LEVEL_CM + DRAIN_TOLERANCE_CM
+REARM_LEVEL_CM = 4.0
+# 앞뒤 값과 모두 이만큼 넘게 차이 나는 한 점은 센서가 순간적으로 튄 값으로 보고 낙수 판정에서 뺌
+SPIKE_CM = 8.0
 
 # Gold Standard 방법론 3번째 방법(IPCC 기본값) 표 4의 물관리 계수 SF_w
 WATER_REGIMES = {
@@ -405,13 +410,22 @@ WATER_REGIMES = {
 }
 
 
+def drop_spikes(rows):
+    """앞뒤 값과 모두 SPIKE_CM 넘게 차이 나는 한 점(센서가 순간적으로 튄 값)을 뺌."""
+    levels = [float(level) for level, _ in rows]
+    return [row for i, row in enumerate(rows)
+            if not (0 < i < len(rows) - 1
+                    and abs(levels[i] - levels[i - 1]) > SPIKE_CM
+                    and abs(levels[i] - levels[i + 1]) > SPIKE_CM)]
+
+
 def detect_drains(rows):
-    """(수위, 시각) 목록에서 낙수 사건을 찾음: -15cm 도달 시각, 최저 수위, -10cm 위로 회복된 시각."""
+    """(수위, 시각) 목록에서 낙수 사건을 찾음: -14cm(-15cm, 오차 1cm 허용) 도달 시각, 최저 수위, +4cm 위로 다시 채워진 시각."""
     events = []
     current = None
-    for level, measured_at in rows:
+    for level, measured_at in drop_spikes(rows):
         if current is None:
-            if level <= DRY_LEVEL_CM:
+            if level <= DRAIN_COUNT_CM:
                 current = {"dry_at": measured_at, "min_level_cm": level, "reflood_at": None}
         elif level > REARM_LEVEL_CM:
             current["reflood_at"] = measured_at
@@ -431,7 +445,7 @@ def water_regime(drain_count: int) -> str:
     return "CONTINUOUS" if drain_count == 0 else "SINGLE" if drain_count == 1 else "MULTIPLE"
 
 
-# 준수율: -15cm 도달 후 이 시간 안에 재관개(-10cm 위로 회복)하면 AWD 운영 원칙을 지킨 것으로 봄
+# 준수율: -15cm 도달 후 이 시간 안에 재관개(+4cm 위로 다시 채움)하면 AWD 운영 원칙을 지킨 것으로 봄
 COMPLIANCE_HOURS = 24
 # 가동률 계산용 업링크 주기: settings.alert_rules()의 expected_uplink_minutes (평소 10분, 실험 모드 1분)
 # 측정 사이 간격이 이보다 길면 끊긴 구간으로 보고 상태별 일수에 넣지 않음
