@@ -1,6 +1,6 @@
 // 배경지도 타일: V-WORLD를 먼저 쓰고, V-WORLD가 응답하지 않으면(장애·점검) 대체 지도로 바꿈
 // 일반 지도 → OpenStreetMap, 위성 → Esri World Imagery (둘 다 출처 표시 필요)
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { TileLayer } from 'react-leaflet'
 
 const VWORLD_KEY = import.meta.env.VITE_VWORLD_KEY
@@ -26,7 +26,7 @@ const FAIL_LIMIT = 4
 
 export default function BaseTileLayer({ satellite = false }: { satellite?: boolean }) {
   const [down, setDown] = useState(vworldDown)
-  const [stats] = useState({ loaded: 0, failed: 0 })
+  const stats = useRef({ loaded: 0, failed: 0 }).current // 화면을 다시 그리지 않고 세기만 함
   const layer = LAYERS[satellite ? 'satellite' : 'base'][down ? 'fallback' : 'vworld']
 
   return (

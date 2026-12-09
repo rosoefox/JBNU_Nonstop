@@ -294,16 +294,19 @@ class NodeUpdate(BaseModel):
     node_name: str | None = Field(default=None, min_length=1)
     location_desc: str | None = None
     has_pump: bool | None = None
+    # 사용 안 함: 철거·보관 중인 센서. 통신 끊김 알람을 만들지 않고, 가동률은 마지막 측정까지만 셈
+    is_active: bool | None = None
 
 
 @app.patch("/nodes/{node_id}")
 def update_node(node_id: int, body: NodeUpdate):
-    """센서 이름·설명·펌프 연결 여부 수정 (보낸 항목만 바꿈)."""
+    """센서 이름·설명·펌프 연결·사용 여부 수정 (보낸 항목만 바꿈)."""
     changes = body.model_dump(exclude_unset=True)
     if changes.get("node_name") is None:
         changes.pop("node_name", None)  # 이름은 비울 수 없음
-    if changes.get("has_pump") is None:
-        changes.pop("has_pump", None)
+    for key in ("has_pump", "is_active"):
+        if changes.get(key) is None:
+            changes.pop(key, None)
     if not changes:
         raise HTTPException(status_code=400, detail="바꿀 항목이 없습니다")
     sets = ", ".join(f"{k} = :{k}" for k in changes)  # 키는 NodeUpdate 필드명으로 고정
@@ -347,11 +350,18 @@ ALL_MAX_POINTS = 500  # 전체 기간 그래프: 점이 이보다 많으면 일�
 def period_window(conn, node_id: int, period: str, scope: str):
     """조회 구간 (시작, 끝, 평균 간격).
     끝은 보통 지금이지만, 그 기간 안에 데이터가 하나도 없으면(예: 2022년 예시 데이터) 마지막 측정 시각.
+    사용 안 함으로 바꾼 센서는 늘 마지막 측정 시각까지 (철거 뒤 시간을 끊긴 구간으로 세지 않게).
     전체 기간(all)은 첫 측정부터이고, 점 수에 맞춰 평균 간격을 정함."""
-    lo, hi, count, now = conn.execute(
-        text(f"select min(measured_at), max(measured_at), count(*), now() from sensor_logs where node_id = :node_id{scope}"),
+    lo, hi, count, now, active = conn.execute(
+        text(
+            "select min(measured_at), max(measured_at), count(*), now(), "
+            "       coalesce((select is_active from nodes where id = :node_id), true) "
+            f"from sensor_logs where node_id = :node_id{scope}"
+        ),
         {"node_id": node_id},
     ).one()
+    if not active and hi is not None:
+        now = hi
     if period == "all":
         end = now if hi is None or hi >= now - timedelta(days=1) else hi
         start = lo or end
@@ -394,7 +404,8 @@ def node_logs(node_id: int, period: Literal["1h", "1d", "1w", "1m", "all"] = "1d
 
 # 낙수 = 수위가 재관개 기준(-15cm)까지 내려간 횟수.
 # 펌프가 -15cm 근처에서 바로 켜지면 센서값이 -14.8cm 정도에서 멈추기도 해서, 센서 오차 1cm를 허용해 -14cm 이하면 도달로 셈.
-# 기준선 근처 흔들림으로 중복 집계되지 않게, +4cm 위로 다시 채워진 뒤에만 다음 낙수를 셈.
+# 기준선 근처 흔들림으로 중복 집계되지 않게, +4cm 이상으로 다시 채워진 뒤에만 다음 낙수를 셈.
+# 건조 일수도 같은 -14cm 기준 (낙수 판정과 상태 일수가 어긋나지 않게).
 DRY_LEVEL_CM = -15.0
 DRAIN_TOLERANCE_CM = 1.0
 DRAIN_COUNT_CM = DRY_LEVEL_CM + DRAIN_TOLERANCE_CM
@@ -420,19 +431,20 @@ def drop_spikes(rows):
 
 
 def detect_drains(rows):
-    """(수위, 시각) 목록에서 낙수 사건을 찾음: -14cm(-15cm, 오차 1cm 허용) 도달 시각, 최저 수위, +4cm 위로 다시 채워진 시각."""
+    """(수위, 시각) 목록에서 낙수 사건을 찾음: -14cm(-15cm, 오차 1cm 허용) 도달 시각, 최저 수위와 그 시각
+    (= 다시 물을 대기 시작한 시각), +4cm 이상으로 다시 채워진 시각."""
     events = []
     current = None
     for level, measured_at in drop_spikes(rows):
         if current is None:
             if level <= DRAIN_COUNT_CM:
-                current = {"dry_at": measured_at, "min_level_cm": level, "reflood_at": None}
-        elif level > REARM_LEVEL_CM:
+                current = {"dry_at": measured_at, "min_level_cm": level, "min_at": measured_at, "reflood_at": None}
+        elif level >= REARM_LEVEL_CM:
             current["reflood_at"] = measured_at
             events.append(current)
             current = None
-        else:
-            current["min_level_cm"] = min(current["min_level_cm"], level)
+        elif level <= current["min_level_cm"]:  # 같은 최저값이 이어지면 마지막 시각 (그 뒤로 수위가 오름)
+            current["min_level_cm"], current["min_at"] = level, measured_at
     if current is not None:
         events.append(current)  # 기간이 끝날 때까지 회복 안 된 낙수
     for i, e in enumerate(events, start=1):
@@ -445,7 +457,8 @@ def water_regime(drain_count: int) -> str:
     return "CONTINUOUS" if drain_count == 0 else "SINGLE" if drain_count == 1 else "MULTIPLE"
 
 
-# 준수율: -15cm 도달 후 이 시간 안에 재관개(+4cm 위로 다시 채움)하면 AWD 운영 원칙을 지킨 것으로 봄
+# 준수율: -15cm 도달 후 이 시간 안에 재관개를 시작하면(최저 수위에서 다시 오르기 시작) AWD 운영 원칙을 지킨 것으로 봄
+# (+4cm까지 다 채우는 시간은 펌프·물꼬 유량에 따라 달라서 시작 시각으로 판정)
 COMPLIANCE_HOURS = 24
 # 가동률 계산용 업링크 주기: settings.alert_rules()의 expected_uplink_minutes (평소 10분, 실험 모드 1분)
 # 측정 사이 간격이 이보다 길면 끊긴 구간으로 보고 상태별 일수에 넣지 않음
@@ -459,13 +472,13 @@ def awd_indicators(rows, events, period_start: datetime, period_end: datetime,
     minutes = {"flooded": 0.0, "wet": 0.0, "dry": 0.0}
     for (level, t), (_, t_next) in zip(rows, rows[1:]):
         gap = min((t_next - t).total_seconds() / 60, MAX_GAP_MINUTES)
-        state = "dry" if level <= DRY_LEVEL_CM else "wet" if level < 0 else "flooded"
+        state = "dry" if level <= DRAIN_COUNT_CM else "wet" if level < 0 else "flooded"
         minutes[state] += gap
 
     # 기간 끝까지 판정 시간이 안 지난 낙수(회복 전이고 24시간 미만)는 판정에서 뺌
     limit = timedelta(hours=COMPLIANCE_HOURS)
     judged = [e for e in events if e["reflood_at"] is not None or period_end - e["dry_at"] >= limit]
-    complied = [e for e in judged if e["reflood_at"] is not None and e["reflood_at"] - e["dry_at"] <= limit]
+    complied = [e for e in judged if e["reflood_at"] is not None and e["min_at"] - e["dry_at"] <= limit]
 
     # 가동률: 첫 측정(설치 시점으로 간주)부터 기간 끝까지를 업링크 주기 칸으로 나눠, 데이터가 1개 이상 들어온 칸의 비율
     # (받은 개수로 세면 센서가 주기보다 자주 보낼 때 끊긴 구간이 가려져서 칸 단위로 셈)
@@ -615,7 +628,7 @@ def field_mrv(
         "node_names": [r.node_name or f"Node {r.id}" for r in node_rows],
         "data_scope": data,
         "sample_count": stats.sample_count,
-        "interval_min": round(float(gap) / 60) if gap else None,
+        "interval_min": round(float(gap) / 60, 1) if gap else None,  # 1분보다 짧은 간격(실험 10초)도 0이 되지 않게
         "drain_events": events,
         "water_regime": regime,
         "area_ha": area_ha,
@@ -732,10 +745,20 @@ def refresh_derived_alerts(conn) -> None:
             "from (select distinct on (node_id) node_id, inner_water_level, measured_at, is_test, is_experiment "
             "      from sensor_logs order by node_id, measured_at desc) l "
             "where l.measured_at < now() - make_interval(mins => :minutes) "
+            "  and l.node_id in (select id from nodes where is_active) "  # 사용 안 함 센서는 제외
             "  and not exists (select 1 from alerts a where a.node_id = l.node_id "
             "                  and a.alert_type = 'COMM_LOST' and a.created_at >= l.measured_at)"
         ),
         {"minutes": rules["comm_lost_minutes"]},
+    )
+    # 사용 안 함으로 바꾼 센서의 통신 끊김 알람은 자동 해결
+    conn.execute(
+        text(
+            "update alerts a set is_resolved = true, resolved_at = now(), "
+            "       resolution_note = '센서 사용 안 함 (자동 해결)' "
+            "where a.alert_type = 'COMM_LOST' and not a.is_resolved "
+            "  and a.node_id in (select id from nodes where not is_active)"
+        )
     )
     # 데이터가 다시 들어오면 통신 끊김 알람 자동 해결
     conn.execute(

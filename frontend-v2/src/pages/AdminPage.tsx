@@ -11,7 +11,7 @@ import { ApiError, createField, createNode, loadParcel, updateField, updateNode 
 import { button, input, label } from '../lib/classes'
 import { currentStatus, nodeLabel, pumpStatus, timeAgo } from '../lib/domain'
 import { useFields, useLatestMap, useNodes } from '../lib/queries'
-import type { Field, Node } from '../lib/types'
+import type { Field } from '../lib/types'
 
 const REGIONS = ['전주시', '군산시', '익산시', '정읍시', '남원시', '김제시', '완주군', '진안군', '무주군', '장수군', '임실군', '순창군', '고창군', '부안군']
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
@@ -280,34 +280,43 @@ function DeviceTable() {
   const latest = useLatestMap()
   const queryClient = useQueryClient()
   const toggle = useMutation({
-    mutationFn: (n: Node) => updateNode(n.id, { has_pump: !n.has_pump }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['nodes'] }),
+    mutationFn: ({ id, ...body }: { id: number; has_pump?: boolean; is_active?: boolean }) => updateNode(id, body),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['nodes'] })
+      queryClient.invalidateQueries({ queryKey: ['awd'] })
+      queryClient.invalidateQueries({ queryKey: ['alerts'] })
+    },
   })
   const fieldName = (id: number) => fields.data?.find((f) => f.id === id)?.field_name ?? '-'
   return (
     <Card>
-      <CardHeader title="기기 상태" aside={<span className="text-xs text-soil-500">배터리·마지막 수신·펌프 연결</span>} />
+      <CardHeader title="기기 상태" aside={<span className="text-xs text-soil-500">철거·보관 중인 센서는 사용을 끄면 통신 끊김 알림과 가동률 계산에서 빠져요</span>} />
       <div className="overflow-x-auto">
         <table className="w-full min-w-[820px] text-sm">
           <thead className="bg-soil-100 text-left text-xs text-soil-600">
-            <tr>{['센서', '논', 'DevEUI', '상태', '배터리', '마지막 수신', '펌프 연결'].map((h) => <th key={h} className="px-4 py-2 font-semibold">{h}</th>)}</tr>
+            <tr>{['센서', '논', 'DevEUI', '상태', '마지막 수신', '펌프 연결', '사용'].map((h) => <th key={h} className="px-4 py-2 font-semibold">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-soil-200">
             {(nodes.data ?? []).map((n) => {
               const log = latest.map[n.id]
-              const st = currentStatus(log?.inner_water_level, log?.measured_at)
+              const st = currentStatus(log?.inner_water_level, log?.measured_at, n.is_active)
               return (
                 <tr key={n.id}>
                   <td className="px-4 py-3 font-semibold">{nodeLabel(n)}<p className="text-xs font-normal text-soil-500">{n.location_desc}</p></td>
                   <td className="px-4 py-3">{fieldName(n.field_id)}</td>
                   <td className="px-4 py-3 font-mono text-xs">{n.dev_eui}</td>
                   <td className="px-4 py-3"><StatusBadge tone={st.tone}>{st.label}</StatusBadge></td>
-                  <td className="px-4 py-3 tabular-nums">{log?.battery_voltage != null ? `${log.battery_voltage} V` : '-'}</td>
                   <td className="px-4 py-3 text-soil-600">{log ? `${timeAgo(log.measured_at)} · ${new Date(log.measured_at).toLocaleString('ko-KR')}` : '-'}</td>
                   <td className="px-4 py-3">
                     <label className="inline-flex items-center gap-2 text-xs text-soil-600">
-                      <input type="checkbox" checked={n.has_pump} onChange={() => toggle.mutate(n)} disabled={toggle.isPending} className="size-4 accent-rain-600" />
+                      <input type="checkbox" checked={n.has_pump} onChange={() => toggle.mutate({ id: n.id, has_pump: !n.has_pump })} disabled={toggle.isPending} className="size-4 accent-rain-600" />
                       {pumpStatus(n.has_pump).label}
+                    </label>
+                  </td>
+                  <td className="px-4 py-3">
+                    <label className="inline-flex items-center gap-2 text-xs text-soil-600">
+                      <input type="checkbox" checked={n.is_active} onChange={() => toggle.mutate({ id: n.id, is_active: !n.is_active })} disabled={toggle.isPending} className="size-4 accent-sprout-700" />
+                      {n.is_active ? '사용 중' : '사용 안 함'}
                     </label>
                   </td>
                 </tr>
@@ -326,7 +335,7 @@ function StandardsCard() {
   const endpoints = [
     { path: '/v1.1', desc: '서비스 루트 (엔티티 목록)' },
     { path: '/v1.1/Things', desc: '센서' },
-    { path: '/v1.1/Datastreams', desc: '센서별 수위(cm)·배터리(V) 측정 흐름' },
+    { path: '/v1.1/Datastreams', desc: '센서별 수위(cm) 측정 흐름' },
     { path: '/v1.1/Observations?$top=10&$orderby=phenomenonTime desc', desc: '최근 관측값 10건' },
     { path: '/v1.1/FeaturesOfInterest', desc: '논 (V-WORLD 필지 경계)' },
   ]

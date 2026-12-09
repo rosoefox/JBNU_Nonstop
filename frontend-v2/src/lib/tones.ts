@@ -20,13 +20,3 @@ export const TONE_DOT: Record<Tone, string> = {
   none: 'bg-soil-400',
   info: 'bg-forest-800',
 }
-
-export const TONE_TEXT: Record<Tone, string> = {
-  flooded: 'text-rain-600',
-  wet: 'text-sprout-600',
-  dry: 'text-clay-600',
-  over: 'text-mustard-600',
-  stale: 'text-lavender-500',
-  none: 'text-soil-500',
-  info: 'text-forest-800',
-}

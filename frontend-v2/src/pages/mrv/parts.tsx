@@ -74,16 +74,3 @@ export function Formula({ children }: { children: ReactNode }) {
     </div>
   )
 }
-
-// 양식 규칙: 해당 없는 항목은 "Not Applicable"과 이유
-export function NotApplicable({ reason }: { reason: string }) {
-  return (
-    <p className="rounded-lg border border-dashed border-soil-300 bg-soil-100 px-3 py-2 text-sm text-soil-600">
-      <b className="font-semibold">해당 없음 (Not Applicable)</b> · {reason}
-    </p>
-  )
-}
-
-export function GsTag() {
-  return <span className="rounded-md border border-lavender-200 bg-lavender-100 px-2 py-0.5 text-xs font-bold text-lavender-600">GS 등록 후 생성</span>
-}

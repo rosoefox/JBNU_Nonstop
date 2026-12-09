@@ -152,7 +152,7 @@ def build_gs_docx(field: dict, mrv: dict, inp: dict) -> bytes:
     drains = mrv["drain_events"]
     regime = mrv["water_regime"]
     unc_pct = round(f["uncertainty"] * 100)
-    interval = mrv.get("interval_min")
+    interval = f"{mrv['interval_min']:g}" if mrv.get("interval_min") else None  # 10.0 → "10", 0.2 → "0.2"
     today = datetime.now(timezone(timedelta(hours=9))).date()
 
     addr = (field.get("jibun_addr") or "").strip()
@@ -255,7 +255,7 @@ def build_gs_docx(field: dict, mrv: dict, inp: dict) -> bytes:
         ],
         "B.1": [
             f"Monitoring period: {period}, from transplanting to harvest.",
-            f"The water-level sensor(s) ({sensors}) operated throughout the monitoring period and recorded "
+            f"The water-level sensor(s) ({sensors}) operated during the monitoring period and recorded "
             f"{mrv['sample_count']:,} measurements (median interval: {interval if interval else '-'} min; "
             f"data availability: {num(ind['uptime_rate'], 1) if ind.get('uptime_rate') is not None else '-'}%).",
             f"{len(drains)} drainage event(s) (water level reaching -15 cm, with a 1 cm sensor tolerance) were recorded; the on-season water regime "
@@ -355,7 +355,7 @@ def build_gs_docx(field: dict, mrv: dict, inp: dict) -> bytes:
     write_cell(uniq_cells(loc[2])[1], [
         f"{addr or '-'} (Korean cadastral address)",
         f"Parcel ID (PNU): {field.get('pnu') or '-'}",
-        f"Project area: {num(area, 4)} ha (from the V-WORLD cadastral parcel boundary)",
+        f"Project area: {num(area, 4)} ha (registered project area, cross-checked against the V-WORLD cadastral parcel)",
     ])
     write_cell(uniq_cells(loc[3])[1], f"{dms(field['latitude'], 'N', 'S')}, {dms(field['longitude'], 'E', 'W')}")
     write_cell(uniq_cells(loc[5])[0], "The parcel boundary map (V-WORLD cadastral map) is available in the Nonstop platform "
@@ -391,12 +391,13 @@ def build_gs_docx(field: dict, mrv: dict, inp: dict) -> bytes:
     wl_method = ("The water level is measured by an ultrasonic distance sensor mounted above a perforated water tube "
                  "installed in the field. Water level = (sensor-to-soil distance) − (measured distance); "
                  "a drainage event is counted when the level reaches -15 cm (with a 1 cm sensor tolerance, i.e. at or "
-                 "below -14 cm) and re-armed after the field is refilled above +4 cm. Isolated single-reading spikes "
+                 "below -14 cm) and re-armed after the field is refilled to +4 cm or higher. Isolated single-reading spikes "
                  "(more than 8 cm from both neighbouring readings) are excluded.")
     monitored = [
         dict(id="AWD.14", name="A", desc="Project area", unit="ha", eq="E.1, E.2", purpose=["Baseline", "Project"],
-             value=num(area, 4), source="V-WORLD cadastral parcel boundary (PNU " + (field.get("pnu") or "-") + ")",
-             method="Area calculated from the registered parcel boundary (PostGIS ST_Area, geodesic).",
+             value=num(area, 4), source="Project area registered in the Nonstop platform (parcel PNU " + (field.get("pnu") or "-") + ")",
+             method="Cultivated area entered by the project operator; compared with the area of the V-WORLD cadastral "
+                    "parcel boundary (PostGIS ST_Area, geodesic).",
              resp=operator, instrument=None, interval="Once per monitoring period",
              qa="Cross-checked against the cadastral parcel information."),
         dict(id="AWD.15", name="L", desc="Cultivation period of rice", unit="days", eq="E.1, E.2", purpose=["Baseline", "Project"],
@@ -470,6 +471,13 @@ def build_gs_docx(field: dict, mrv: dict, inp: dict) -> bytes:
             after.addprevious(upd)
         else:
             settings.append(upd)
+
+    # 양식에 남은 작성 안내 문구 지우기
+    for table in doc.tables:
+        for row in table.rows:
+            for cell in uniq_cells(row):
+                if cell.text.strip() == "Insert new rows as necessary":
+                    write_cell(cell, "")
 
     buf = io.BytesIO()
     doc.save(buf)

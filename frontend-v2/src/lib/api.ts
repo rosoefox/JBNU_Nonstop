@@ -77,6 +77,7 @@ export interface NodeUpdate {
   node_name?: string
   location_desc?: string | null
   has_pump?: boolean
+  is_active?: boolean
 }
 
 export const getFields = (scope: DataScope = 'all') => request<Field[]>(`/fields?data=${scope}`)

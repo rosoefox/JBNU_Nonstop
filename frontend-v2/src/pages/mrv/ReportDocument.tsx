@@ -2,7 +2,10 @@
 import { Download, FileText } from 'lucide-react'
 import { useState } from 'react'
 import { downloadGsDocx } from '../../lib/api'
-import { DRAIN_TOLERANCE_CM, DRY_LEVEL_CM, REARM_LEVEL_CM, STALE_MINUTES, WATER_REGIMES } from '../../lib/domain'
+import { DRAIN_TOLERANCE_CM, DRY_LEVEL_CM, DRY_STATE_CM, REARM_LEVEL_CM, STALE_MINUTES, SUSTAINED_HOURS, WATER_REGIMES } from '../../lib/domain'
+
+// 측정 간격(분) → "10분" / 1분 미만은 "10초"
+const intervalText = (min: number) => (min < 1 ? `${Math.round(min * 60)}초` : `${min}분`)
 import { Formula, Grid, KeyValue, Section, Sub } from './parts'
 import { ddmmyyyy, fmt, kstStamp, toDms, type GsReport } from './shared'
 
@@ -161,10 +164,10 @@ export default function ReportDocument({ report }: { report: GsReport }) {
         <Formula>수위 센서 → STM32 보드 → LoRaWAN → 게이트웨이 → 서버(FastAPI) → DB(PostgreSQL/PostGIS) → 웹</Formula>
         <KeyValue rows={[
           ['측정 항목', '논 내부 수위 (cm, 지표면 기준)'],
-          ['측정 주기', mrv.interval_min ? `약 ${mrv.interval_min}분 (측정 간격 중앙값)` : '-'],
+          ['측정 주기', mrv.interval_min ? `약 ${intervalText(mrv.interval_min)} (측정 간격 중앙값)` : '-'],
           ['데이터 저장', '측정값마다 시각·센서·원본 메시지를 DB에 저장'],
           ['데이터 표준', 'OGC SensorThings API v1.1 (/v1.1), 위치는 OGC Simple Features (WGS84)'],
-          ['이상 감지', `${STALE_MINUTES}분 무수신 시 통신 끊김, 기준 이탈 6시간 지속 시 수위 알림`],
+          ['이상 감지', `${STALE_MINUTES}분 무수신 시 통신 끊김, 기준 이탈 ${SUSTAINED_HOURS}시간 지속 시 수위 알림`],
           ['책임자', operator],
         ]} />
       </Section>
@@ -184,8 +187,8 @@ export default function ReportDocument({ report }: { report: GsReport }) {
           <Grid minWidth={820} left={[1, 4, 6]} headers={['파라미터', '설명', '단위', '값', '측정 방법', '주기', 'QA/QC']} rows={[
             ['A', '사업 면적', 'ha', fmt(mrv.area_ha), '논 등록 정보', '기간당 1회', '필지 정보와 대조'],
             ['t', '재배 일수', 'day', mrv.season_days, '이앙일·수확일 기록', '기간당 1회', '영농 기록과 대조'],
-            ['WL', '논 내부 수위', 'cm', `${mrv.sample_count.toLocaleString('en-US')}건`, '수위 센서 연속 측정', mrv.interval_min ? `${mrv.interval_min}분` : '-', '결측·통신 끊김 알림, 원본 보관'],
-            ['N_drain', '낙수 횟수 → SF_w', '회', `${drains}회 (${regime.label})`, `${DRY_LEVEL_CM}cm 도달 시 1회 (센서 오차 ${DRAIN_TOLERANCE_CM}cm 허용, 순간 튄 값 제외)`, '연속', `+${REARM_LEVEL_CM}cm까지 다시 채워지기 전 중복 집계 안 함`],
+            ['WL', '논 내부 수위', 'cm', `${mrv.sample_count.toLocaleString('en-US')}건`, '수위 센서 연속 측정', mrv.interval_min ? intervalText(mrv.interval_min) : '-', '결측·통신 끊김 알림, 원본 보관'],
+            ['N_drain', '낙수 횟수 → SF_w', '회', `${drains}회 (${regime.label})`, `${DRY_LEVEL_CM}cm 도달 시 1회 (센서 오차 ${DRAIN_TOLERANCE_CM}cm 허용, 순간 튄 값 제외)`, '연속', `+${REARM_LEVEL_CM}cm 이상으로 다시 채워지기 전 중복 집계 안 함`],
           ]} />
         </Sub>
         <Sub code="D.2" title="낙수 사건 기록 (N_drain 증빙)">
@@ -198,10 +201,10 @@ export default function ReportDocument({ report }: { report: GsReport }) {
         <Sub code="D.2" title="AWD 물관리 지표">
           <Grid minWidth={720} left={[3]} headers={['지표', '값', '단위', '산정 방법']} rows={[
             ['담수 일수', ind.flooded_days, 'day', '수위 0cm 이상인 시간 합계'],
-            ['습윤 일수', ind.wet_days, 'day', `수위 ${DRY_LEVEL_CM} ~ 0cm인 시간 합계`],
-            ['건조 일수', ind.dry_days, 'day', `수위 ${DRY_LEVEL_CM}cm 이하인 시간 합계`],
-            ['준수율', ind.compliance_rate === null ? '-' : `${ind.compliance_rate} (${ind.compliant_events}/${ind.judged_events})`, '%', `${DRY_LEVEL_CM}cm 도달 후 ${ind.compliance_hours}시간 안에 재관개한 비율`],
-            ['데이터 수집 가동률', ind.uptime_rate ?? '-', '%', `받은 측정 수 ÷ 받아야 할 측정 수 (${ind.expected_uplink_minutes}분 주기, 목표 90%)`],
+            ['습윤 일수', ind.wet_days, 'day', `수위 ${DRY_STATE_CM} ~ 0cm인 시간 합계`],
+            ['건조 일수', ind.dry_days, 'day', `수위 ${DRY_STATE_CM}cm 이하인 시간 합계 (${DRY_LEVEL_CM}cm, 센서 오차 ${DRAIN_TOLERANCE_CM}cm 허용)`],
+            ['준수율', ind.compliance_rate === null ? '-' : `${ind.compliance_rate} (${ind.compliant_events}/${ind.judged_events})`, '%', `${DRY_LEVEL_CM}cm 도달 후 ${ind.compliance_hours}시간 안에 재관개를 시작한 비율 (최저 수위에서 다시 오르기 시작한 시각 기준)`],
+            ['데이터 수집 가동률', ind.uptime_rate ?? '-', '%', `측정 기간을 ${ind.expected_uplink_minutes}분 칸으로 나눠 데이터가 1건 이상 들어온 칸의 비율 (목표 90%)`],
           ]} />
         </Sub>
       </Section>

@@ -2,8 +2,8 @@
 
 DB에 표를 새로 만들지 않고 아래처럼 대응시킴:
   Thing / Location / HistoricalLocation = nodes (같은 id)
-  Datastream   = 센서 × 측정 항목 (id = 센서id*10 + 항목번호, 1: 수위, 2: 배터리 전압)
-  Sensor / ObservedProperty = 측정 항목 2종 (고정값)
+  Datastream   = 센서 × 측정 항목 (id = 센서id*10 + 항목번호, 1: 수위. 항목을 늘릴 수 있게 번호 체계 유지)
+  Sensor / ObservedProperty = 측정 항목 (고정값)
   Observation  = sensor_logs 한 줄 × 항목 (id = 로그id*10 + 항목번호)
   FeatureOfInterest = fields (필지 경계, 없으면 논 좌표)
 
@@ -36,16 +36,7 @@ KINDS = {
         "unit": {"name": "centimetre", "symbol": "cm", "definition": "http://qudt.org/vocab/unit/CentiM"},
         "column": "inner_water_level",
         "sensor_name": "수위 센서",
-        "sensor_description": "논 수위 측정 센서 (모델은 센서 팀 확인 후 기재)",
-    },
-    2: {
-        "name": "배터리 전압",
-        "definition": "https://en.wikipedia.org/wiki/Voltage",
-        "description": "센서 배터리 전압",
-        "unit": {"name": "volt", "symbol": "V", "definition": "http://qudt.org/vocab/unit/V"},
-        "column": "battery_voltage",
-        "sensor_name": "배터리 전압 측정",
-        "sensor_description": "STM32 보드(NUCLEO-WL55JC1) 내장 ADC 전압 측정",
+        "sensor_description": "초음파 거리 센서(A02YYUW) + STM32WL LoRaWAN 노드: 센서~수면 거리로 지표면 기준 수위 계산",
     },
 }
 OBSERVATION_TYPE = "http://www.opengis.net/def/observationType/OGC-OM/2.0/OM_Measurement"
@@ -65,7 +56,7 @@ _KIND_ROWS = _values([
 ])
 
 
-def _observations_sql(kinds=(1, 2), node_id_param: str | None = None) -> str:
+def _observations_sql(kinds=tuple(KINDS), node_id_param: str | None = None) -> str:
     branches = []
     for k in kinds:
         col = KINDS[k]["column"]

@@ -1,7 +1,7 @@
 // 서버 데이터 불러오기 (TanStack Query). 관제 화면이라 주기적으로 새로 받아옴
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { getAlerts, getExperimentMode, getFields, getLatestLogs, getNodeAwd, getNodeLogs, getNodeStats, getNodes } from './api'
+import { getAlerts, getExperimentMode, getFields, getLatestLogs, getNodeAwd, getNodeStats, getNodes } from './api'
 import type { DataScope } from './dataScope'
 import { summarizeFields } from './fieldSummary'
 import type { Period, SensorLog } from './types'
@@ -58,17 +58,6 @@ export const useServerHealth = () =>
     refetchInterval: REFRESH_MS,
     retry: 1,
   })
-
-export const useNodeLogs = (nodeId: number | undefined, period: Period) => {
-  const scope = useDataScope()
-  const refresh = useLiveRefresh()
-  return useQuery({
-    queryKey: ['logs', nodeId, period, scope],
-    queryFn: () => getNodeLogs(nodeId!, period, scope),
-    enabled: nodeId !== undefined,
-    refetchInterval: refresh,
-  })
-}
 
 export const useNodeStats = (nodeId: number | undefined) => {
   const scope = useDataScope()

@@ -104,7 +104,7 @@ export default function FieldDetailPage() {
                 style={{ color: TONE_HEX[summary.status.tone], weight: 2.5, fillColor: TONE_HEX[summary.status.tone], fillOpacity: 0.2 }} />
             )}
             {nodes.map((n) => {
-              const st = currentStatus(latest.map[n.id]?.inner_water_level, latest.map[n.id]?.measured_at)
+              const st = currentStatus(latest.map[n.id]?.inner_water_level, latest.map[n.id]?.measured_at, n.is_active)
               return (
                 <CircleMarker key={n.id} center={[n.latitude, n.longitude]} radius={8}
                   pathOptions={{ color: '#fff', weight: 2, fillColor: TONE_HEX[st.tone], fillOpacity: 1 }}
@@ -254,12 +254,12 @@ function NodeTable({ nodes, latest }: { nodes: Node[]; latest: Record<number, Se
       <div className="overflow-x-auto">
         <table className="w-full min-w-[620px] text-sm">
           <thead className="bg-soil-100 text-left text-xs text-soil-600">
-            <tr>{['센서', '수위', '상태', '배터리', '최근 측정', '펌프'].map((h) => <th key={h} className="px-4 py-2 font-semibold">{h}</th>)}</tr>
+            <tr>{['센서', '수위', '상태', '최근 측정', '펌프'].map((h) => <th key={h} className="px-4 py-2 font-semibold">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-soil-200">
             {nodes.map((n) => {
               const log = latest[n.id]
-              const st = currentStatus(log?.inner_water_level, log?.measured_at)
+              const st = currentStatus(log?.inner_water_level, log?.measured_at, n.is_active)
               const pump = pumpStatus(n.has_pump)
               return (
                 <tr key={n.id}>
@@ -269,7 +269,6 @@ function NodeTable({ nodes, latest }: { nodes: Node[]; latest: Record<number, Se
                   </td>
                   <td className="px-4 py-3 tabular-nums">{log ? `${formatLevel(log.inner_water_level)}cm` : '-'}</td>
                   <td className="px-4 py-3"><StatusBadge tone={st.tone}>{st.label}</StatusBadge></td>
-                  <td className="px-4 py-3 tabular-nums">{log?.battery_voltage != null ? `${log.battery_voltage}V` : '-'}</td>
                   <td className="px-4 py-3 text-soil-600">{log ? timeAgo(log.measured_at) : '-'}</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">

@@ -12,13 +12,14 @@ export interface FieldSummary {
   level: number | null // 수신 중인 센서들의 평균 수위
   lastLevel: number | null // 통신이 끊겼어도 마지막으로 받은 값들의 평균
   lastMeasuredAt: string | null
-  activeNodes: number
+  activeNodes: number // 지금 수신 중인 센서 수
+  inUseNodes: number // 사용 중인 센서 수 (사용 안 함 제외)
 }
 
 export function summarizeFields(fields: Field[], nodes: Node[], latest: Record<number, SensorLog>): FieldSummary[] {
   return fields.map((field) => {
     const fieldNodes = nodes.filter((n) => n.field_id === field.id)
-    const statuses = fieldNodes.map((n) => currentStatus(latest[n.id]?.inner_water_level, latest[n.id]?.measured_at))
+    const statuses = fieldNodes.map((n) => currentStatus(latest[n.id]?.inner_water_level, latest[n.id]?.measured_at, n.is_active))
     const fresh = fieldNodes.filter((_, i) => statuses[i].tone !== 'stale' && statuses[i].tone !== 'none')
     const levels = fresh.map((n) => latest[n.id].inner_water_level)
     const lastLevels = fieldNodes.map((n) => latest[n.id]?.inner_water_level).filter((v): v is number => v !== undefined)
@@ -34,6 +35,7 @@ export function summarizeFields(fields: Field[], nodes: Node[], latest: Record<n
       lastLevel: average(lastLevels),
       lastMeasuredAt: times.at(-1) ?? null,
       activeNodes: fresh.length,
+      inUseNodes: fieldNodes.filter((n) => n.is_active).length,
     }
   })
 }

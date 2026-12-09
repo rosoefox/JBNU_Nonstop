@@ -5,7 +5,7 @@ import SatelliteAnalysis from '../components/SatelliteAnalysis'
 export default function ValidationPage() {
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6 md:px-8">
-      <PageTitle title="위성·드론 검증" subtitle="Sentinel-1/2 위성 수분 지표와 드론 정사영상으로 센서 측정을 교차검증해요" />
+      <PageTitle title="위성·드론 검증" subtitle="Sentinel-1 위성 SAR 영상으로 논의 담수·낙수 상태를 넓게 보고 센서 측정과 교차검증해요" />
 
       <Card className="px-5 py-4 text-sm text-soil-700">
         위성 영상은 해상도가 낮아 cm 단위 수위를 직접 재지는 못해요. 그래서 탄소 감축량 산정은 센서 수위로 하고,

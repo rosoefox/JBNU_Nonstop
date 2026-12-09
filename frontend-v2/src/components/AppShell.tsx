@@ -6,7 +6,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { setExperimentMode } from '../lib/api'
 import { useAlerts, useExperimentMode, useServerHealth } from '../lib/queries'
 
-const NAV: { to: string; label: string; icon: typeof Map; soon?: boolean; main?: boolean }[] = [
+const NAV: { to: string; label: string; icon: typeof Map; main?: boolean }[] = [
   { to: '/fields', label: '대시보드', icon: LandPlot, main: true },
   { to: '/', label: '관제', icon: Map },
   { to: '/alerts', label: '알림', icon: Bell },
@@ -20,7 +20,7 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
   const unresolved = alerts?.filter((a) => !a.is_resolved).length ?? 0
   return (
     <nav className="flex flex-col gap-1">
-      {NAV.map(({ to, label, icon: Icon, soon, main }) => (
+      {NAV.map(({ to, label, icon: Icon, main }) => (
         <NavLink
           key={to}
           to={to}
@@ -38,7 +38,6 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
           {to === '/alerts' && unresolved > 0 && (
             <span className="rounded-full bg-clay-500 px-1.5 text-[11px] font-bold leading-5 text-white tabular-nums">{unresolved}</span>
           )}
-          {soon && <span className="text-[10px] text-sprout-300/70">준비중</span>}
         </NavLink>
       ))}
     </nav>

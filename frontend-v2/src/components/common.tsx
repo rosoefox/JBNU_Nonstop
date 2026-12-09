@@ -23,24 +23,6 @@ export function PeriodTabs({ value, onChange }: { value: Period; onChange: (p: P
   )
 }
 
-// 아직 안 되는 기능: 내용은 흐리게 두고 표시 (gs: Gold Standard 사업 등록 후 생기는 항목)
-export function ComingSoon({ children, label = '준비중', gs = false, corner = false, className }: {
-  children: ReactNode; label?: string; gs?: boolean; corner?: boolean; className?: string
-}) {
-  return (
-    <div className={clsx('relative', className)}>
-      <div aria-hidden className="pointer-events-none select-none opacity-40 grayscale">{children}</div>
-      <span className={clsx(
-        'absolute whitespace-nowrap rounded-lg border px-3 py-1 text-xs font-bold',
-        corner ? 'top-2 right-2 px-2 py-0.5' : 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2',
-        gs ? 'border-lavender-200 bg-lavender-100 text-lavender-600' : 'border-soil-300 bg-white text-soil-600',
-      )}>
-        {gs ? 'GS 등록 후 생성' : label}
-      </span>
-    </div>
-  )
-}
-
 // 왼쪽 항목명 / 오른쪽 값 목록
 export function InfoList({ rows }: { rows: [ReactNode, ReactNode][] }) {
   return (

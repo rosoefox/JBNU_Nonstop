@@ -46,8 +46,9 @@ export default function ControlPage() {
 
   const allNodes = nodes.data ?? []
   const activeNodes = summaries.reduce((n, s) => n + s.activeNodes, 0)
+  const inUseNodes = summaries.reduce((n, s) => n + s.inUseNodes, 0)
   const unresolved = (alerts.data ?? []).filter((a) => !a.is_resolved)
-  const nodeTones = allNodes.map((n) => currentStatus(latest[n.id]?.inner_water_level, latest[n.id]?.measured_at).tone)
+  const nodeTones = allNodes.map((n) => currentStatus(latest[n.id]?.inner_water_level, latest[n.id]?.measured_at, n.is_active).tone)
 
   // 모든 필지 경계(없으면 좌표)가 들어오게 지도 범위를 맞춤
   const bounds = useMemo<LatLngBoundsExpression | null>(() => {
@@ -146,8 +147,8 @@ export default function ControlPage() {
             label="센서"
             value={`${allNodes.length}`}
             unit="대"
-            sub={allNodes.length === 0 ? undefined : activeNodes === allNodes.length ? '모두 수신 중' : `${allNodes.length - activeNodes}대 신호 없음`}
-            subAlert={activeNodes < allNodes.length}
+            sub={inUseNodes === 0 ? undefined : activeNodes === inUseNodes ? '모두 수신 중' : `${inUseNodes - activeNodes}대 신호 없음`}
+            subAlert={activeNodes < inUseNodes}
           />
           <SummaryCell label="미해결 알림" value={`${unresolved.length}`} unit="건" alert={unresolved.length > 0} />
         </Card>
