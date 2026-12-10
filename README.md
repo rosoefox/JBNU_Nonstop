@@ -7,6 +7,8 @@ AWD(Alternate Wetting and Drying, 물 걸러대기) 논의 수위를 IoT 센서�
 - 웹: https://jbnu-nonstop.vercel.app
 - API 문서: https://nonstop-backend-9nxc.onrender.com/docs
 - 표준 API (OGC SensorThings v1.1): https://nonstop-backend-9nxc.onrender.com/v1.1
+- 펌웨어(STM32WL55): `firmware` 브랜치 참고 (배선·설정·제어 기준은 해당 브랜치 README)
+- 자세한 설치·운영 방법: 인수인계 가이드
 
 ## 구조
 
