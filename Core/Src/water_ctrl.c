@@ -54,6 +54,8 @@ static uint8_t  sensor_fail_cnt;
 /* 급수 상태 */
 static uint8_t  fill_active;      /* 급수 사이클 진행 중 (시작 ~ 5cm 도달까지) */
 static uint8_t  fill_paused;      /* 안전 정지로 대기 중 (조건 해소 시 자동 재개) */
+static uint8_t  fill_hold;        /* 배수 완료 후 휴지 중 (WC_FILL_START_DELAY_MS 동안 급수 금지) */
+static uint32_t fill_hold_tick;
 static uint8_t  drain_pending;    /* 급수 완료 → 배수 밸브 열기 대기 중 (-15cm까지 배수 끝날 때까지 급수 금지) */
 
 static WaterLevel_Result_t last_wl;
@@ -284,8 +286,8 @@ void WaterCtrl_Process(void)
   }
 
   /* ---- 배수 밸브 ----
-   * 5cm 이상이면 펌프 즉시 OFF, 펌프가 멈춘 뒤 1분이 지나면 밸브 열기
-   * 급수 완료 후에는 수위가 살짝 내려가도 1분 뒤 반드시 배수 시작 */
+   * 5cm 이상이면 펌프 즉시 OFF, 펌프가 멈춘 뒤 10분이 지나면 밸브 열기
+   * 급수 완료 후에는 수위가 살짝 내려가도 10분 뒤 반드시 배수 시작 */
   if (level >= WC_DRAIN_OPEN_ABOVE_CM)
   {
     pump_set(0, now);
@@ -300,7 +302,14 @@ void WaterCtrl_Process(void)
 
   if (level <= WC_DRAIN_CLOSE_BELOW_CM)
   {
-    drain_pending = 0;   /* 배수 완료 */
+    if (drain_pending || (valve_target == WC_VALVE_OPEN))
+    {
+      /* 배수 완료 → 밸브 닫고 다음 급수까지 휴지 */
+      fill_hold      = 1;
+      fill_hold_tick = now;
+      WC_EVT("Water: drain done -> fill starts in %us\r\n", (unsigned)(WC_FILL_START_DELAY_MS / 1000U));
+    }
+    drain_pending = 0;
     valve_command(WC_VALVE_CLOSED);
   }
   else if ((drain_pending || (level >= WC_DRAIN_OPEN_ABOVE_CM)) &&
@@ -312,10 +321,16 @@ void WaterCtrl_Process(void)
 
   /* ---- 급수 펌프 ----
    * 5cm 미만 + 밸브 닫힘이면 급수 시작 → 5cm 도달 시 종료 (중간 정지 없음)
-   * (배수 중에는 밸브가 열려 있어 시작하지 않음, -15cm에서 밸브가 닫히면 시작) */
+   * (배수 중에는 밸브가 열려 있어 시작하지 않음, -15cm에서 밸브가 닫히고 10분 휴지 후 시작) */
+  if (fill_hold && ((now - fill_hold_tick) >= WC_FILL_START_DELAY_MS))
+  {
+    fill_hold = 0;
+  }
+
   if (!fill_active)
   {
     if ((level < WC_PUMP_OFF_ABOVE_CM) &&
+        !fill_hold &&
         !drain_pending &&
         !pump_locked &&
         (valve_state == WC_VALVE_CLOSED) &&
