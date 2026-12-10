@@ -45,11 +45,6 @@ ST의 `LoRaWAN_End_Node_LBM`(LoRa Basics Modem) 예제를 바탕으로 만들었
 | 항목 | 현재 값 | 위치 |
 |---|---|---|
 | 지역(주파수 대역) | **KR920** (920.9 ~ 923.3 MHz) | [LoRaWAN/App/lora_app.h](LoRaWAN/App/lora_app.h) `ACTIVE_REGION` |
-| 기본 채널 (조인) | 922.1 / 922.3 / 922.5 MHz | 스택 내부 `region_kr_920_defs.h` (수정 불필요) |
-| RX2 수신 주파수 | 921.9 MHz | 스택 내부 `region_kr_920_defs.h` |
-| 최대 송신 출력 | 14 dBm EIRP | 스택 내부 `region_kr_920_defs.h` |
-| 업링크 주기 | **10초** | [LoRaWAN/App/lora_app.h](LoRaWAN/App/lora_app.h) `APP_TX_DUTYCYCLE` (초 단위) |
-| 업링크 포트 | 2 | [LoRaWAN/App/lora_app.h](LoRaWAN/App/lora_app.h) `LORAWAN_USER_APP_PORT` |
 | 접속 방식 | OTAA, Class A, LoRaWAN 1.0.4 | |
 | DevEUI | 칩 고유 ID로 자동 생성 (예: `0080E115061BF02C`) | [LoRaWAN/App/lora_app.c](LoRaWAN/App/lora_app.c) `GetUniqueId()` |
 | JoinEUI / AppKey | `0101010101010101` / `2B7E151628AED2A6ABF7158809CF4F3C` (ST 예제 기본값) | [LoRaWAN/App/se-identity.h](LoRaWAN/App/se-identity.h) |
