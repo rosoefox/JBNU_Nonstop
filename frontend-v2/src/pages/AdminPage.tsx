@@ -136,7 +136,7 @@ function AddNodeCard() {
 
   return (
     <Card>
-      <CardHeader title="센서 추가" aside={<span className="text-xs text-soil-500">DevEUI는 TTN 콘솔에서 확인</span>} />
+      <CardHeader title="센서 추가" aside={<span className="text-xs text-soil-500">DevEUI는 게이트웨이 화면(Applications → End devices)에서 확인</span>} />
       <form className="grid gap-3 px-4 pb-4 sm:grid-cols-2" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }}>
         <Labeled text="논" required>
           <select value={form.fieldId} onChange={(e) => pickField(e.target.value)} className={input}>
