@@ -141,7 +141,6 @@ USB(ST-LINK) 가상 COM 포트, 115200bps로 측정마다 한 줄씩 나옵니�
 time_s,dist_mm,level_cm,pump,valve,sensor_fault,pump_locked,pump_paused
 ```
 
-- macOS에서 파일로 저장: `screen -L /dev/tty.usbmodemXXXX 115200` (현재 폴더에 `screenlog.0` 생성)
 - 사람이 읽는 로그와 LoRaWAN 로그(조인 등)를 보려면 [Core/Inc/water_ctrl.h](Core/Inc/water_ctrl.h)에서 `WC_LOG_CSV`를 0으로 바꿉니다.
 
 ---
