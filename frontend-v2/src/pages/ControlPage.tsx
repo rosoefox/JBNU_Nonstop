@@ -47,6 +47,12 @@ export default function ControlPage() {
   const allNodes = nodes.data ?? []
   const activeNodes = summaries.reduce((n, s) => n + s.activeNodes, 0)
   const inUseNodes = summaries.reduce((n, s) => n + s.inUseNodes, 0)
+  const unusedNodes = allNodes.filter((n) => !n.is_active).length
+  // 센서 칸 아래 한 줄: 사용 중인 센서의 수신 상태 + 꺼 둔 센서 수
+  const nodeSub = [
+    inUseNodes === 0 ? null : activeNodes === inUseNodes ? '모두 수신 중' : `${inUseNodes - activeNodes}대 신호 없음`,
+    unusedNodes > 0 ? `${unusedNodes}대 사용 안 함` : null,
+  ].filter(Boolean).join('\n') || undefined
   const unresolved = (alerts.data ?? []).filter((a) => !a.is_resolved)
   const nodeTones = allNodes.map((n) => currentStatus(latest[n.id]?.inner_water_level, latest[n.id]?.measured_at, n.is_active).tone)
 
@@ -147,7 +153,7 @@ export default function ControlPage() {
             label="센서"
             value={`${allNodes.length}`}
             unit="대"
-            sub={inUseNodes === 0 ? undefined : activeNodes === inUseNodes ? '모두 수신 중' : `${inUseNodes - activeNodes}대 신호 없음`}
+            sub={nodeSub}
             subAlert={activeNodes < inUseNodes}
           />
           <SummaryCell label="미해결 알림" value={`${unresolved.length}`} unit="건" alert={unresolved.length > 0} />
@@ -197,7 +203,7 @@ function SummaryCell({ label, value, unit, alert, sub, subAlert }: { label: stri
       <p className={clsx('mt-1 font-display text-xl font-bold tabular-nums', alert ? 'text-clay-600' : 'text-forest-800')}>
         {value}<span className="ml-0.5 font-sans text-xs font-medium text-soil-500">{unit}</span>
       </p>
-      {sub && <p className={clsx('mt-0.5 text-[11px]', subAlert ? 'font-medium text-clay-600' : 'text-soil-500')}>{sub}</p>}
+      {sub && <p className={clsx('mt-0.5 whitespace-pre-line text-[11px]', subAlert ? 'font-medium text-clay-600' : 'text-soil-500')}>{sub}</p>}
     </div>
   )
 }
